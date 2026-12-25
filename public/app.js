@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const SEVIYE = ['', 'Boş yer var', 'Ayakta rahat', 'Sıkışık', 'Binilmiyor'];
 const NEDEN = { kufur: 'Küfür, hakaret', kisisel: 'Kişisel bilgi', yanlis: 'Yanlış bilgi', diger: 'Diğer' };
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 let hatlar = [];
 let deneme = [];
@@ -23,6 +24,33 @@ function el(ad, ozellik = {}, ...cocuk) {
   }
   e.append(...cocuk.filter((c) => c !== null && c !== undefined));
   return e;
+}
+
+function svgEl(ad, ozellik = {}, ...cocuk) {
+  const e = document.createElementNS(SVG_NS, ad);
+  for (const [k, v] of Object.entries(ozellik)) e.setAttribute(k, String(v));
+  e.append(...cocuk);
+  return e;
+}
+
+function otobusSemasi(seviye, eski) {
+  const sinif = eski ? 'eski' : `d${seviye}`;
+  return svgEl('svg', {
+    class: `otobusSema ${sinif}`,
+    viewBox: '0 0 94 36',
+    'aria-hidden': 'true',
+    focusable: 'false',
+  },
+  svgEl('path', {
+    class: 'govde',
+    d: 'M3 5 C3 3.9 3.9 3 5 3 H80 C81.2 3 82.3 3.6 83 4.5 L89.5 13.5 C90.2 14.5 90.5 15.6 90.5 16.8 V25.5 C90.5 26.6 89.6 27.5 88.5 27.5 H79 A6 6 0 0 0 67 27.5 H27 A6 6 0 0 0 15 27.5 H5 C3.9 27.5 3 26.6 3 25.5 Z',
+  }),
+  svgEl('rect', { x: 6, y: 6, width: 17, height: 13, class: seviye >= 1 ? 'bolme bolmeDolu' : 'bolme' }),
+  svgEl('rect', { x: 25, y: 6, width: 17, height: 13, class: seviye >= 2 ? 'bolme bolmeDolu' : 'bolme' }),
+  svgEl('rect', { x: 44, y: 6, width: 17, height: 13, class: seviye >= 3 ? 'bolme bolmeDolu' : 'bolme' }),
+  svgEl('path', { d: 'M63 6 H80 L86 14 V19 H63 Z', class: seviye >= 4 ? 'bolme bolmeDolu' : 'bolme' }),
+  svgEl('circle', { cx: 21, cy: 28, r: 4.5, class: 'teker' }),
+  svgEl('circle', { cx: 73, cy: 28, r: 4.5, class: 'teker' }));
 }
 
 async function api(yol, govde) {
@@ -58,7 +86,7 @@ function hatListesi() {
   const son = JSON.parse(localStorage.getItem('sonHatlar') || '[]');
   const liste = (l) => el('ul', { className: 'hatlar' }, ...l.map((h) =>
     el('li', {}, el('button', { type: 'button', onclick: () => { location.hash = encodeURIComponent(h.kod); } },
-      el('span', { className: 'kod', textContent: h.kod }), el('span', { textContent: h.ad })))));
+      el('span', { className: 'kod', textContent: h.kod }), el('span', { className: 'hatAd', textContent: h.ad })))));
   const bul = (kodlar) => kodlar.map((k) => hatlar.find((h) => h.kod === k)).filter(Boolean);
   if (q) {
     const l = hatlar.filter((h) => sade(h.kod).startsWith(q)).concat(hatlar.filter((h) => !sade(h.kod).startsWith(q) && sade(h.ad).includes(q)));
@@ -73,27 +101,29 @@ function hatListesi() {
 }
 
 function dolulukYazisi(d, simdi) {
-  if (!d) return el('span', { className: 'soluk', textContent: 'Doluluk bildirilmedi' });
+  if (!d) return el('span', { className: 'dolulukSatir soluk', textContent: 'Doluluk bildirilmedi' });
   const ek = d.adet > 1 ? `, ${d.adet} bildirim` : '';
-  return el('span', {},
-    el('span', { className: d.eski ? 'eski' : `rozet d${d.seviye}`, textContent: SEVIYE[d.seviye] }),
-    el('span', { className: 'soluk', textContent: ` ${d.eski ? 'eski bilgi, ' : ''}${once(d.zaman, simdi)}${ek}` }));
+  return el('span', { className: 'dolulukSatir' },
+    el('span', { className: 'dolulukAna' },
+      otobusSemasi(d.seviye, d.eski),
+      el('span', { className: d.eski ? 'dolulukAd eski' : `dolulukAd d${d.seviye}`, textContent: SEVIYE[d.seviye] })),
+    el('span', { className: 'dolulukMeta soluk', textContent: `${d.eski ? 'eski bilgi, ' : ''}${once(d.zaman, simdi)}${ek}` }));
 }
 
 function yorumSatiri(y, simdi, yenile) {
   const alt = el('div', { className: 'alt' }, el('span', { textContent: [once(y.zaman, simdi), y.durak].filter(Boolean).join(', ') }));
   const onay = el('button', {
-    type: 'button', textContent: y.onay ? `Hâlâ öyle (${y.onay})` : 'Hâlâ öyle',
+    type: 'button', className: 'onayDugme', textContent: y.onay ? `Hâlâ öyle (${y.onay})` : 'Hâlâ öyle',
     onclick: async () => {
       onay.disabled = true;
       try { const r = await api(`/api/yorum/${y.id}/onay`, {}); onay.textContent = r.onay ? `Hâlâ öyle (${r.onay})` : 'Hâlâ öyle'; if (!r.sayildi) bildir('Bu bağlantıdan zaten sayılmış.'); } catch (h) { bildir(h.message); }
     },
   });
   const sikayet = el('button', {
-    type: 'button', textContent: 'Bildir',
+    type: 'button', className: 'bildirDugme', textContent: 'Bildir',
     onclick: () => {
       const s = el('select', {
-        ariaLabel: 'Bildirme nedeni',
+        'aria-label': 'Bildirme nedeni',
         onchange: async () => {
           try { await api(`/api/yorum/${y.id}/bildir`, { neden: s.value }); s.replaceWith('Bildirildi'); yenile(); } catch (h) { bildir(h.message); }
         },
@@ -103,23 +133,55 @@ function yorumSatiri(y, simdi, yenile) {
       s.focus();
     },
   });
-  alt.append(onay, sikayet);
+  alt.append(el('span', { className: 'altDugmeler' }, onay, sikayet));
   return el('div', { className: 'yorum' }, el('p', { textContent: y.metin }), alt);
+}
+
+// Telefonda klavye açılınca yazı kutusuyla birlikte gönder düğmesi de görünsün.
+function yaziyiGoster() {
+  const a = document.activeElement;
+  if (a?.tagName !== 'TEXTAREA') return;
+  const g = window.visualViewport;
+  if (!g) return;
+  const tasan = a.form.getBoundingClientRect().bottom + 12 - (g.offsetTop + g.height);
+  const bosluk = a.getBoundingClientRect().top - 12 - g.offsetTop; // kutunun üstü ekrandan çıkmasın
+  if (tasan > 0 && bosluk > 0) window.scrollBy(0, Math.min(tasan, bosluk));
 }
 
 function yorumFormu(anahtar, { turler, yerTutucu, ek, bitti }) {
   const t = taslak.get(anahtar) ?? { metin: '', tur: turler[0][0] };
   taslak.set(anahtar, t);
-  const sayac = el('span', { className: 'soluk' });
+  const sayac = el('span', { className: 'soluk sayac' });
   const hata = el('p', { className: 'hata', role: 'alert', hidden: true });
+  let secim = null;
+  if (turler.length > 1) {
+    const aciklama = el('p', { className: 'turAciklama soluk', textContent: turler.find(([d]) => d === t.tur)?.[2] || '' });
+    secim = el('fieldset', { className: 'turSecim', hidden: !t.metin.length },
+      el('div', { className: 'turSecenekler' }, ...turler.map(([deger, ad, bilgi]) =>
+        el('label', {},
+          el('input', {
+            type: 'radio', name: `tur-${anahtar}`, value: deger, checked: t.tur === deger,
+            onchange: () => { t.tur = deger; aciklama.textContent = bilgi || ''; },
+          }),
+          el('span', { textContent: ad })))),
+      aciklama);
+  }
   const alan = el('textarea', {
-    maxLength: 240, placeholder: yerTutucu, ariaLabel: 'Yorumun', value: t.metin,
-    oninput: () => { sonTus = Date.now(); t.metin = alan.value; sayac.textContent = `${alan.value.length}/240`; hata.hidden = true; },
+    maxLength: 240, placeholder: yerTutucu, 'aria-label': 'Yorumun', value: t.metin,
+    oninput: () => {
+      sonTus = Date.now();
+      t.metin = alan.value;
+      sayac.textContent = `${alan.value.length}/240`;
+      hata.hidden = true;
+      if (secim) {
+        const gizliydi = secim.hidden;
+        secim.hidden = !alan.value.length;
+        if (gizliydi && !secim.hidden) yaziyiGoster();
+      }
+    },
   });
   alan.dataset.taslak = anahtar;
   sayac.textContent = `${t.metin.length}/240`;
-  const secim = turler.length > 1 ? el('fieldset', {}, ...turler.map(([deger, ad]) =>
-    el('label', {}, el('input', { type: 'radio', name: `tur-${anahtar}`, value: deger, checked: t.tur === deger, onchange: () => { t.tur = deger; } }), ad))) : null;
   const dugme = el('button', { className: 'gonder', type: 'submit', textContent: 'Yorumu gönder' });
   return el('form', {
     onsubmit: async (o) => {
@@ -144,11 +206,11 @@ function aracIci(v) {
     ...grup('Bu seferde', v.yorumlar.sefer), ...grup('Bu araçta bugün', v.yorumlar.arac),
     ...(v.onceki ? grup(`Önündeki araçta (${v.onceki.kapino})`, v.onceki.yorumlar) : []));
   if (!v.yorumlar.sefer.length && !v.yorumlar.arac.length && !v.onceki)
-    kutu.append(el('p', { className: 'soluk', textContent: 'Bu araç için henüz yorum yok. İçindeysen ilk yazan sen ol.' }));
+    kutu.append(el('p', { className: 'soluk bosYorum', textContent: 'Bu araç için henüz yorum yok. İçindeysen ilk yazan sen ol.' }));
   kutu.append(
     el('h3', { textContent: 'Bu otobüsteysen: ne kadar dolu?' }),
     el('div', { className: 'dolu' }, ...[1, 2, 3, 4].map((s) => el('button', {
-      type: 'button', className: `d${s}`, textContent: SEVIYE[s],
+      type: 'button', className: 'doluDugme',
       onclick: async () => {
         try {
           await api('/api/doluluk', { hat: hat.kod, kapino: v.kapino, sefer: v.sefer, seviye: s });
@@ -156,9 +218,12 @@ function aracIci(v) {
           await hatYenile();
         } catch (h) { bildir(h.message); }
       },
-    }))),
+    }, otobusSemasi(s, false), el('span', { textContent: SEVIYE[s] })))),
     yorumFormu(`arac:${v.kapino}`, {
-      turler: [['sefer', 'Bu sefer (sefer bitince silinir)'], ['arac', 'Araç arızası (gün sonuna kadar, onaylanırsa uzar)']],
+      turler: [
+        ['sefer', 'Bu sefer', 'Sefer bitince silinir.'],
+        ['arac', 'Araç arızası', 'Gün sonuna kadar kalır, onaylanırsa uzar.'],
+      ],
       yerTutucu: 'Klima çalışmıyor, arka taraf boş...', ek: { kapino: v.kapino, sefer: v.sefer }, bitti: hatYenile,
     }));
   return kutu;
@@ -170,19 +235,34 @@ const GIZLE_KONUM = 5 * 60_000;
 /** Sunucu saati. Yanıt gelmese de ilerler; yoksa eski konum "az önce" görünürdü. */
 const simdiki = () => hat.simdi + (Date.now() - alindi);
 
-function aracKarti(a, hedef, simdi) {
+function kalanYazisi(kalan, yaklasik) {
+  if (kalan === 0) return el('span', { className: 'kalan yakin', textContent: 'Durağında ya da çok yakın' });
+  return el('span', { className: 'kalan' },
+    yaklasik ? el('span', { className: 'kalanOn', textContent: 'Yaklaşık' }) : null,
+    yaklasik ? ' ' : null,
+    el('span', { className: 'kalanSayi', textContent: String(kalan) }),
+    ' ',
+    el('span', { className: 'kalanMetin', textContent: 'durak kaldı' }));
+}
+
+function aracKarti(a, hedef, simdi, son) {
   const eski = simdi - a.konumZamani > ESKI_KONUM;
   const kalan = hedef - a.sira;
-  const nerede = kalan === 0 ? 'Durağında ya da çok yakın' : `${a.yaklasik || eski ? 'Yaklaşık ' : ''}${kalan} durak kaldı`;
   const kalkmadi = a.sira === 0 ? 'ilk durakta, kalkmamış olabilir' : a.durak;
-  const li = el('li', { className: 'arac' }, el('button', {
-    type: 'button', className: 'aracBas', ariaExpanded: String(acik === a.kapino), onclick: () => aracAc(a.kapino),
-  }, el('span', { className: 'kapi', textContent: a.kapino }),
-  el('span', { className: 'bilgi' }, el('span', { className: 'kalan', textContent: nerede }), dolulukYazisi(a.doluluk, simdi),
-  el('span', { className: 'soluk' }, `${kalkmadi}, `,
-    el('span', { className: eski ? 'eskiKonum' : '', textContent: `${eski ? 'eski konum, ' : 'konum '}${once(a.konumZamani, simdi)}` })),
-  a.yorumSayisi ? el('span', { className: 'yorumVar', textContent: `${a.yorumSayisi} yorum` }) : null)));
-  if (acik === a.kapino && aracVeri?.kapino === a.kapino) li.append(aracIci(aracVeri));
+  const acikMi = acik === a.kapino;
+  const sinif = ['arac', acikMi ? 'acik' : '', son ? 'son' : ''].filter(Boolean).join(' ');
+  const li = el('li', { className: sinif }, el('button', {
+    type: 'button', className: 'aracBas', 'aria-expanded': String(acikMi), onclick: () => aracAc(a.kapino),
+  },
+  kalanYazisi(kalan, a.yaklasik || eski),
+  dolulukYazisi(a.doluluk, simdi),
+  a.yorumSayisi ? el('span', { className: 'yorumVar', textContent: `${a.yorumSayisi} yorum` }) : null,
+  el('span', { className: 'konumSatir soluk' },
+    el('span', { className: 'durakBilgi' },
+      `${kalkmadi}, `,
+      el('span', { className: eski ? 'eskiKonum' : '', textContent: `${eski ? 'eski konum, ' : 'konum '}${once(a.konumZamani, simdi)}` })),
+    el('span', { className: 'kapi', textContent: a.kapino }))));
+  if (acikMi && aracVeri?.kapino === a.kapino) li.append(aracIci(aracVeri));
   return li;
 }
 
@@ -225,18 +305,42 @@ function odagiKoru(ciz) {
   yeni?.setSelectionRange(...secim);
 }
 
+// Dikey hat çizgisindeki araçları ve aradaki boş durakları oluşturur.
+function hatCizgisi(yaklasan, duraklar, hedef, simdi) {
+  const ogeler = [];
+  let oncekiSira = hedef;
+  yaklasan.forEach((a, i) => {
+    const aradaki = oncekiSira - a.sira - 1;
+    if (aradaki > 0 && aradaki <= 3) {
+      for (let s = oncekiSira - 1; s > a.sira; s--) {
+        ogeler.push(el('li', { className: 'araDurak' }, el('span', { className: 'araAd', textContent: duraklar[s].ad })));
+      }
+    } else if (aradaki >= 4) {
+      const bos = el('li', { className: 'bosAralik' },
+        el('span', { className: 'bosSayi', textContent: `arada ${aradaki} durak` }));
+      bos.style.setProperty('--bos', String(Math.min(aradaki, 12)));
+      ogeler.push(bos);
+    }
+    const son = i === yaklasan.length - 1;
+    ogeler.push(aracKarti(a, hedef, simdi, son));
+    oncekiSira = a.sira;
+  });
+  return ogeler;
+}
+
 function ciz() {
   const yon = $('yon').value;
   const hedef = Number($('durak').value);
   const simdi = simdiki();
+  const duraklar = hat.yonler[yon]?.duraklar ?? [];
   const hepsi = hat.araclar.filter((a) => a.yon === yon && simdi - a.konumZamani <= GIZLE_KONUM);
-  const yaklasan = hepsi.filter((a) => a.sira <= hedef).sort((a, b) => b.sira - a.sira);
+  const yaklasan = hepsi.filter((a) => a.sira <= hedef).sort((a, b) => b.sira - a.sira || a.kapino.localeCompare(b.kapino));
   $('durum').textContent = durumYazisi(yaklasan.length, hepsi.length);
   $('uyari').textContent = uyariYazisi();
   $('uyari').hidden = !$('uyari').textContent;
-  $('araclar').replaceChildren(...yaklasan.map((a) => aracKarti(a, hedef, simdi)));
+  $('araclar').replaceChildren(...hatCizgisi(yaklasan, duraklar, hedef, simdi));
   const y = hat.yorumlar.map((x) => yorumSatiri(x, hat.simdi, hatYenile));
-  if (!y.length) y.push(el('p', { className: 'soluk', textContent: 'Bu hat için henüz yorum yok.' }));
+  if (!y.length) y.push(el('p', { className: 'soluk bosYorum', textContent: 'Bu hat için henüz yorum yok.' }));
   y.push(yorumFormu(`hat:${hat.kod}`, { turler: [['hat', 'Hat']], yerTutucu: 'Sabah 8\'de ilk duraktan sonra oturmak zor...', ek: {}, bitti: hatYenile }));
   $('hatYorum').replaceChildren(...y);
 }
@@ -325,15 +429,7 @@ $('geri').addEventListener('click', () => { location.hash = ''; });
 $('yon').addEventListener('change', () => { durakDoldur(); secimKaydet(); ciz(); });
 $('durak').addEventListener('change', () => { secimKaydet(); ciz(); });
 window.addEventListener('hashchange', yolla);
-// Telefonda klavye açılınca yazı kutusuyla birlikte gönder düğmesi de görünsün.
-window.visualViewport?.addEventListener('resize', () => {
-  const a = document.activeElement;
-  if (a?.tagName !== 'TEXTAREA') return;
-  const g = window.visualViewport;
-  const tasan = a.form.getBoundingClientRect().bottom + 12 - (g.offsetTop + g.height);
-  const bosluk = a.getBoundingClientRect().top - 12 - g.offsetTop; // kutunun üstü ekrandan çıkmasın
-  if (tasan > 0 && bosluk > 0) window.scrollBy(0, Math.min(tasan, bosluk));
-});
+window.visualViewport?.addEventListener('resize', yaziyiGoster);
 // Telefon cebe konup açılınca eski liste durmasın.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && hat) { odagiKoru(ciz); hatYenile(); } });
 
