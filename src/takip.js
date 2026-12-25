@@ -114,7 +114,7 @@ export class Takip {
       const bulunan = koddanSira(r, duraklar, ayni && !a.yerBelirsiz ? a.sira : null);
       const sira = bulunan ?? 0;
       const y = {
-        ...a, kapino: r.kapino, hat, yon: r.yon, sira, esleme: simdi, filo: 0, kayip: 0,
+        ...a, kapino: r.kapino, hat, yon: r.yon, sira, esleme: simdi, filo: 0, kayip: 0, donen: false,
         // Filodan eski kalan hat yanıtı, filonun gördüğü dönüşü geçersiz kılamaz.
         suphe: bulunan === null || Boolean(ayni && a.suphe && !a.yerBelirsiz && r.zaman < a.zaman),
         yerBelirsiz: bulunan === null, uzak: rotaUzakligi(r, duraklar) > this.t.rotaUzakligi,
@@ -141,7 +141,7 @@ export class Takip {
       Object.assign(a, { lat: r.lat, lon: r.lon, zaman: r.zaman });
       // Son durağa vardı ya da geri gidiyor: dönüşe geçmiş olabilir. Filo yönü bilmez;
       // hat ucu doğrulayana kadar gizlenir ve son bilinen yeri korunur (yeni sefer oradan anlaşılır).
-      if (sira >= duraklar.length - 1 || sira <= a.sira - 2) a.suphe = true;
+      if (sira >= duraklar.length - 1 || sira <= a.sira - 2) { a.donen ||= !a.suphe; a.suphe = true; }
       if (!a.suphe) {
         if (sira > a.sira) a.filo = simdi;
         a.sira = Math.max(a.sira, sira);
@@ -166,6 +166,12 @@ export class Takip {
   arac(hat, kapino, simdi) {
     const a = this.araclar.get(kapino);
     return a && a.hat === hat && this.guvenilir(a, simdi) ? a : null;
+  }
+
+  /** Son hat yanıtından beri filoda dönüşe geçtiği görülen araçların oranı. */
+  donenOrani(hat) {
+    const l = [...this.araclar.values()].filter((a) => a.hat === hat && a.esleme);
+    return l.length ? l.filter((a) => a.donen).length / l.length : 0;
   }
 
   hatAraclari(hat, simdi) {

@@ -2,7 +2,8 @@
 import { spawn } from 'node:child_process';
 import { ayar } from '../src/ayar.js';
 
-const adres = `http://localhost:${ayar.port}`;
+// localhost başka bir programa (::1) gidebilir; sunucu yalnız 127.0.0.1'i dinler.
+const adres = `http://127.0.0.1:${ayar.port}`;
 
 async function acikMi() {
   try {

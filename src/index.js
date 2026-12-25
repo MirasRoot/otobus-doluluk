@@ -33,7 +33,7 @@ sunucu.on('error', (h) => {
   console.error(h.code === 'EADDRINUSE' ? `${ayar.port} numaralı kapı başka bir program tarafından kullanılıyor.` : h.message);
   process.exit(1);
 });
-sunucu.listen(ayar.port, ayar.adres, () => console.log(`Hazır: http://localhost:${ayar.port} (${statik.hatlar.length} hat)`));
+sunucu.listen(ayar.port, ayar.adres, () => console.log(`Hazır: http://127.0.0.1:${ayar.port} (${statik.hatlar.length} hat)`));
 
 for (const s of ['SIGINT', 'SIGTERM'])
   process.on(s, () => {

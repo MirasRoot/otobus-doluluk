@@ -208,8 +208,9 @@ function uyariYazisi() {
   if (hat.durum === 'servis') return 'İETT konum servisi şu an yanıt vermiyor. Sayfa açık kalsın, gelince kendiliğinden görünür.';
   const gorunen = hat.araclar.some((a) => simdiki() - a.konumZamani <= GIZLE_KONUM);
   if (hat.durum === 'sinir' && !gorunen) return 'İETT saatte sınırlı sayıda sorguya izin veriyor ve bu saatin hakkı doldu. Hattın sıraya alındı; sayfa açık kalsın, araçlar gelince kendiliğinden görünür.';
-  if (!gorunen && simdiki() - (hat.sonKonum ?? 0) > GIZLE_KONUM) return 'Bu hat için bir süredir yeni konum gelmedi. Araç olmadığı anlamına gelmez; sayfa açık kalsın, gelince kendiliğinden görünür.';
-  if (!gorunen && hat.belirsiz && simdiki() - hat.esleme > 15 * 60_000) return 'Şu an çok hat izlendiği için bu hattın bilgisi gecikiyor. Yerinden emin olmadığımız araçları göstermiyoruz; sayfa açık kalsın.';
+  const eslemeEski = simdiki() - (hat.esleme ?? 0) > 15 * 60_000;
+  if (!gorunen && (simdiki() - (hat.sonKonum ?? 0) > GIZLE_KONUM || (eslemeEski && !hat.belirsiz))) return 'Bu hat için bir süredir yeni konum gelmedi. Araç olmadığı anlamına gelmez; sayfa açık kalsın, gelince kendiliğinden görünür.';
+  if (!gorunen && hat.belirsiz && eslemeEski) return 'Şu an çok hat izlendiği için bu hattın bilgisi gecikiyor. Yerinden emin olmadığımız araçları göstermiyoruz; sayfa açık kalsın.';
   return '';
 }
 

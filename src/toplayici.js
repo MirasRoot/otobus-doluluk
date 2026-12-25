@@ -9,6 +9,7 @@ export class Toplayici {
     this.filoZamani = 0;
     this.sonDuzenli = 0;
     this.ariza = new Map();
+    this.sonDeneme = new Map();
     this.ardArda = new Set();
     this.genelBekle = 0;
     this.adimSuruyor = false;
@@ -50,6 +51,7 @@ export class Toplayici {
 
   hatCek(hat, duzenli = false, izin = null) {
     return this.#cek(`hat:${hat}`, duzenli, async () => {
+      this.sonDeneme.set(hat, this.saat());
       const liste = await this.kaynak.hat(hat);
       // Şüpheli boş yanıt yalnız bu hattı ilgilendirir; öbür hatlar beklemeye alınmaz.
       return this.takip.hatGeldi(hat, liste, this.saat()) ? 'tamam' : 'servis';
@@ -118,19 +120,18 @@ export class Toplayici {
     const simdi = this.saat();
     this.#izleyenSupur();
     if (!this.izlenen.size || simdi - this.sonDuzenli < this.butce.duzenliAralik(simdi)) return null;
-    const yas = (h) => simdi - (this.takip.hatZamani.get(h) ?? 0);
-    // Aracı gizlenen (dönüşe geçmiş, eşlemesi eskimiş) hat öne alınır: hepsi gizliyse 10 dk daha eski sayılır.
-    const oncelik = (h) => {
-      const { araclar, belirsiz } = this.takip.hatAraclari(h, simdi);
-      return yas(h) + (belirsiz ? (10 * 60_000 * belirsiz) / (araclar.length + belirsiz) : 0);
-    };
-    const eski = [...this.izlenen.keys()].filter((h) => !this.bekliyor(`hat:${h}`))
+    // Son denemeye bakılır: hep hata veren hat her seferinde öne geçip sağlamları aç bırakmasın.
+    const yas = (h) => simdi - Math.max(this.takip.hatZamani.get(h) ?? 0, this.sonDeneme.get(h) ?? 0);
+    // Son yenilemeden beri aracı dönüşe geçen hat öne alınır: hepsi geçtiyse 10 dk daha eski sayılır.
+    const oncelik = (h) => yas(h) + 10 * 60_000 * this.takip.donenOrani(h);
+    const enAz = this.izlenen.size === 1 ? this.tazelik.tekHat : 3 * 60_000;
+    const eski = [...this.izlenen.keys()].filter((h) => !this.bekliyor(`hat:${h}`) && yas(h) >= enAz)
       .map((h) => [oncelik(h), h]).sort((a, b) => b[0] - a[0])[0]?.[1];
     // Tek hat izleniyorsa hat ucu hem konumu hem eşlemeyi verir; filoya gerek yok.
-    if (this.izlenen.size === 1) return eski && yas(eski) >= this.tazelik.tekHat ? eski : null;
+    if (this.izlenen.size === 1) return eski ?? null;
     const filoAraligi = this.izlenen.size > 10 ? this.tazelik.filoKalabalik : this.tazelik.filo;
     if (simdi - this.filoZamani >= filoAraligi && !this.bekliyor('filo')) return 'filo';
-    return eski && yas(eski) >= 3 * 60_000 ? eski : null;
+    return eski ?? null;
   }
 
   async adim() {

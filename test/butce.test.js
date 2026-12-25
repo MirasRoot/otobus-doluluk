@@ -129,3 +129,18 @@ test('izlenen hattın bayat eşlemesi yeni hatların hakkını harcamaz', async 
   for (let s = 0; s < 90 * 60; s += 20) { o.saat.simdi += 20_000; await o.toplayici.izle('T1', 'a'); }
   assert.equal(o.veri.cagri.length, 1);
 });
+
+test('arızalı ya da sürekli belirsiz hatlar sağlam hatları aç bırakmaz', async () => {
+  const o = kur();
+  o.veri.filo = Array.from({ length: 150 }, (_, i) => ({ kapino: `X${i}`, lat: 41, lon: 29, zaman: T0 }));
+  o.toplayici.kaynak.hat = async (h) => { if (h.startsWith('BOZUK')) throw new Error('x'); return []; };
+  const hepsi = ['A', 'B', 'C', 'D', ...Array.from({ length: 6 }, (_, i) => `BOZUK${i}`)];
+  let enEski = 0;
+  for (let s = 0; s < 3 * 3600; s += 5) {
+    o.saat.simdi = T0 + s * 1000;
+    if (s % 20 === 0) for (const h of hepsi) await o.toplayici.izle(h, h);
+    await o.toplayici.adim();
+    if (s > 1800) for (const h of ['A', 'B', 'C', 'D']) enEski = Math.max(enEski, o.saat.simdi - (o.takip.hatZamani.get(h) ?? T0));
+  }
+  assert.ok(enEski <= 30 * 60_000, `sağlam hat ${Math.round(enEski / 60000)} dk eskidi`);
+});
