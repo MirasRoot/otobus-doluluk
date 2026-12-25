@@ -115,7 +115,8 @@ export function sunucuKur({ ayar, statik, kayit, takip, toplayici, yorumlar, saa
   async function hatGetir(kod, ip) {
     const hat = hatBul(kod);
     const onek = ipOnek(ip);
-    const durum = await toplayici.izle(hat, onek, () => hiz.hatAcSaat.al(onek, saat()) && hiz.hatAc.al(onek, saat()));
+    const durum = await toplayici.izle(hat, onek, () =>
+      hiz.hatAcSaat.var(onek, saat()) && hiz.hatAc.al(onek, saat()) && hiz.hatAcSaat.al(onek, saat()));
     const simdi = saat();
     const { araclar, belirsiz } = takip.hatAraclari(hat, simdi);
     return {
@@ -165,14 +166,15 @@ export function sunucuKur({ ayar, statik, kayit, takip, toplayici, yorumlar, saa
     const { karar, neden } = denetle(metin, {
       durakAdlari: yerAdlari, hatKodlari: hatAdi, onceki: once.map((y) => y.metin),
     });
-    if (sonYorum.size > 5000) sonYorum.clear();
-    sonYorum.set(kisi.onek, [...once, { metin, zaman: simdi }]);
     // Sefer yorumu incelenene kadar sefer biter; bekletmek yerine hemen düzeltme istenir.
     if (karar === 'ret' || (karar === 'supheli' && g.tur === 'sefer')) throw new Hata(422, neden);
     if (!hiz.yazKisi.al(kisi.kim, simdi) || !hiz.yorumIp.al(kisi.onek, simdi)) throw new Hata(429, 'Çok sık yazdın. Birkaç dakika sonra dene.');
     const durum = karar === 'supheli' ? 'beklemede' : 'yayinda';
     const id = yorumlar.ekle({ tur: g.tur, hat, arac, durak: arac && durakAdi(arac), metin, durum }, simdi);
     if (!id) throw new Hata(409, 'Aynı yorum zaten var.');
+    // Yalnız kabul edilen yorum anımsanır; reddedilen numara aynı bağlantıdaki başkasını engellemesin.
+    if (sonYorum.size > 5000) sonYorum.clear();
+    sonYorum.set(kisi.onek, [...once, { metin, zaman: simdi }]);
     k.oy.run(id, 'yazan', kisi.kim, kisi.onek, null, simdi);
     return { id, durum };
   }
@@ -201,7 +203,7 @@ export function sunucuKur({ ayar, statik, kayit, takip, toplayici, yorumlar, saa
     const yeni = !verilmis && k.oy.run(id, tur, kisi.kim, kisi.onek, tur === 'bildir' ? g.neden : null, simdi).changes > 0;
     if (tur === 'onay') {
       if (yeni) yorumlar.onayla(y, simdi);
-      return { onay: y.onay + (yeni ? 1 : 0) };
+      return { onay: y.onay + (yeni ? 1 : 0), sayildi: Boolean(yeni) };
     }
     const n = k.bildirim.get(id);
     if (n.kisi >= ayar.bildirimEsigi && n.ip >= ayar.bildirimEsigi) yorumlar.gizle(id);

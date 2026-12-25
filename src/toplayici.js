@@ -9,11 +9,11 @@ export class Toplayici {
     this.filoZamani = 0;
     this.sonDuzenli = 0;
     this.ariza = new Map();
-    this.ardArda = 0;
+    this.ardArda = new Set();
     this.genelBekle = 0;
   }
 
-  /** Geri çekilme hat başınadır; art arda üç farklı hata gelirse servis kapalı sayılır. */
+  /** Geri çekilme hat başınadır; arada başarı olmadan üç farklı uç hata verirse servis kapalı sayılır. */
   bekliyor(anahtar) {
     return this.saat() < Math.max(this.genelBekle, this.ariza.get(anahtar)?.bitis ?? 0);
   }
@@ -25,11 +25,11 @@ export class Toplayici {
     if (izin && (this.butce.dolu(duzenli, this.saat()) || !izin())) return Promise.resolve('sinir');
     if (!this.butce.al(anahtar, duzenli, this.saat())) return Promise.resolve('sinir');
     const soz = is().then(
-      (sonuc) => { this.ariza.delete(anahtar); this.ardArda = 0; return sonuc ?? 'tamam'; },
+      (sonuc) => { this.ariza.delete(anahtar); this.ardArda.clear(); return sonuc ?? 'tamam'; },
       (hata) => {
         const sayi = (this.ariza.get(anahtar)?.sayi ?? 0) + 1;
         this.ariza.set(anahtar, { sayi, bitis: this.saat() + Math.min(20, 2 ** (sayi - 1)) * 30_000 });
-        if (++this.ardArda >= 3) this.genelBekle = this.saat() + Math.min(10, this.ardArda - 2) * 30_000;
+        if (this.ardArda.add(anahtar).size >= 3) this.genelBekle = this.saat() + Math.min(10, this.ardArda.size - 2) * 30_000;
         this.uyar(`${anahtar}: ${hata.message}`);
         return 'servis';
       },

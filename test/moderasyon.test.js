@@ -53,3 +53,8 @@ test('inceleme turunda bulunan haksız retler geçer', () => {
     'Amine Hatun Camii önü', 'Klima yok. Net söylüyorum', 'Sürücü Kursu durağı dolu', 'Kaptan durağı kalabalık', 'Kaptan Paşa boş', 'Fatih Sultan Mehmet Köprüsü tıkalı', 'CAN SIKICI kalabalık', 'sık tır geçiyor',
   ]) assert.equal(bak(m, ek), 'tamam', m);
 });
+
+test('ikinci tur: bitişik numara ve kaptan kaçağı kapalı, masumlar açık', () => {
+  for (const m of ['05321234567den ara', 'tel05321234567', 'O532 123 45 67', 'Kaptan durakta durmadı', 'kaptan durağa girmedi', '34 abc 12x 34 ABC 12', '15 dk 34 ABC 12']) assert.equal(bak(m), 'ret', m);
+  for (const m of ['15 DK 20 KİŞİ bindi', 'Kaptan-ı Derya durağı dolu', '500 numara gelmedi', '34AS 500T 15F hepsi dolu']) assert.equal(bak(m), 'tamam', m);
+});

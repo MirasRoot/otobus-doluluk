@@ -41,8 +41,8 @@ const SAAT_YAZIMI = /(?<!\d)([01]?\d|2[0-3])[:.][0-5]\d(\s*(-|–|ile|ve)\s*([01
 function rakamDizileri(metin) {
   const s = ayrac(sade(metin).replace(SAAT_YAZIMI, ' ; saat ; '))
     .replace(/\p{L}+/gu, (k) => (k in SAYI ? ` ${SAYI[k]} ` : k))
-    .replace(/(?<=\d)[xo](?=\d)/g, ' ').replace(/ +/g, ' ');
-  return (s.match(/(?<![\p{L}\d])\d+(?: \d+)*(?![\p{L}\d])/gu) ?? []).map((d) => d.split(' '));
+    .replace(/(?<!\p{L})o(?=\d)/gu, '0').replace(/(?<=\d)[xo](?=\d)/g, ' ').replace(/ +/g, ' ');
+  return (s.match(/\d+(?: \d+)*/g) ?? []).map((d) => d.split(' '));
 }
 
 const CEP = /^(0{0,2}90)?0?5\d{9}$/;
@@ -62,11 +62,19 @@ function numaraVar(grup) {
 }
 
 const PLAKA = /(?<![\p{L}\d])(0[1-9]|[1-7]\d|8[01]) ?([a-z](?: ?[a-z]){0,2}) ?(\d{2,5})(?![\p{L}\d])/giu;
+// Harf sayısına göre rakam sayısı: 34 A 1234, 34 AB 123, 34 ABC 12
+const PLAKA_HANE = { 1: [4, 5], 2: [3, 4], 3: [2, 3, 4] };
 const PLAKA_DEGIL = new Set(['ve', 'dk', 'da', 'de', 'den', 'dan', 'ten', 'tan', 'sn', 'tl', 'km', 'm', 'no', 'la', 'le', 'ya', 'ta', 'te', 'ila', 'ile', 'mi', 'x']);
+
+/** Çakışan eşleşmeleri de verir: "15 dk 34 ABC 12" içinde ilk aday plakayı yutmasın. */
+function* plakaAdaylari(s) {
+  PLAKA.lastIndex = 0;
+  for (let m; (m = PLAKA.exec(s)); PLAKA.lastIndex = m.index + 1) yield m;
+}
 
 const BAG = /https?:|www\.|(?<![\p{L}\d])[\p{L}\d-]+(\.| \. ?)(com|net|org|tr|io|me|co|app|xyz|gg|ly|info|link)(?![\p{L}\d])|[\p{L}\d]@[\p{L}\d]|(^|\s)@[\p{L}\d_]{3,}/iu;
 
-const SOFOR = /(?<!\p{L})(sof[oe]r\p{L}*|surucu\p{L}*|kaptan(a|i|in|im|imiz|imiza|dan|lar\p{L}*)?(?! (pasa|dura[gk]))|direksiyondaki\p{L}*)(?!\p{L})/u;
+const SOFOR = /(?<!\p{L})(sof[oe]r\p{L}*|surucu\p{L}*|kaptan(a|i|in|im|imiz|imiza|dan|lar\p{L}*)?(?! (pasa|duragi|i derya)(?!\p{L}))|direksiyondaki\p{L}*)(?!\p{L})/u;
 
 const kume = (s) => new Set(s.split(' '));
 const AD = kume('ahmet mehmet mustafa huseyin hasan ibrahim ismail osman yusuf murat omer ramazan halil suleyman abdullah mahmut recep salih fatih kadir emre hakan adem kemal yasar bekir musa metin orhan burak serkan furkan mert selim onur kerem tolga volkan cengiz erdal kursat ugur gokhan ' +
@@ -118,8 +126,9 @@ export function denetle(metin, { durakAdlari = '', hatKodlari = new Set(), oncek
   if (diziler.some(numaraVar) || (onceki.length && uzun(diziler).join('').length >= 3 && numaraVar(toplu)))
     return ret('Telefon ya da kimlik numarası yazılamaz.');
 
-  for (const m of ayrac(aksansiz(metin)).matchAll(PLAKA)) {
+  for (const m of plakaAdaylari(ayrac(aksansiz(metin)))) {
     const harf = m[2].replaceAll(' ', '');
+    if (!PLAKA_HANE[harf.length].includes(m[3].length)) continue;
     const ayri = m[0].startsWith(`${m[1]} `) && m[0].endsWith(` ${m[3]}`);
     // "12 boş 34 dolu", "07 den 09 a": ayrı yazılmış küçük harfli sözcük, iki haneli sayı.
     const gunluk = harf === harf.toLowerCase() && ayri && (PLAKA_DEGIL.has(harf) || (m[3].length === 2 && !m[2].includes(' ')));

@@ -189,3 +189,11 @@ test('yorum metni olduğu gibi JSON döner, sayfada CSP var', async (t) => {
   assert.equal((await s.iste('/api/hat/T1/arac/A1')).v.yorumlar.sefer[0].metin, '<img src=x onerror=alert(1)> sıcak');
   assert.match((await s.iste('/')).basliklar.get('content-security-policy'), /default-src 'none'/);
 });
+
+test('reddedilen numara aynı bağlantıdaki sonraki yorumu engellemez; bölünmüş numara yine yakalanır', async (t) => {
+  const { yaz } = await hazir(t);
+  assert.equal((await yaz('A1', '0532 123 45 67')).kod, 422);
+  assert.equal((await yaz('A1', '500 numara gelmedi')).kod, 200);
+  assert.equal((await yaz('A1', 'ara 0532')).kod, 200);
+  assert.equal((await yaz('A1', 'devamı 123 45 67')).kod, 422);
+});

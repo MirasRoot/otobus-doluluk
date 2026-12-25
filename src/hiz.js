@@ -6,6 +6,11 @@ export class HizSiniri {
     this.kayit = new Map();
   }
 
+  /** Hak var mı? Harcamaz. */
+  var(anahtar, simdi = Date.now()) {
+    return (this.kayit.get(anahtar) ?? []).filter((z) => simdi - z < this.sure).length < this.adet;
+  }
+
   al(anahtar, simdi = Date.now()) {
     const l = (this.kayit.get(anahtar) ?? []).filter((z) => simdi - z < this.sure);
     const izin = l.length < this.adet;

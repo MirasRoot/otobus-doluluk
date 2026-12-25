@@ -151,3 +151,24 @@ test('aynı yönde yarım tur geri gidiş ve kısa hat dönüşü yeni seferdir'
   assert.ok(!t.basaDondu(10, 8, 20));
   assert.ok(!t.basaDondu(1, 0, 3));
 });
+
+test('belirsiz bacak kesinleşene kadar gizli kalır, sefer korunur', () => {
+  const o = kur();
+  const l = [['a', 0], ['b', 1], ['c', 2], ['d', 2], ['e', 1], ['b', 1], ['f', 0]].map(([kod, x]) => ({ kod, ad: kod, lat: 41, lon: 29 + x * 0.01 }));
+  o.takip.duraklar = { L: { G: { ad: '', duraklar: l } } };
+  const gel = (i, dk) => o.takip.hatGeldi('L', [{ kapino: 'A1', lat: l[i].lat, lon: l[i].lon, zaman: T0 + dk * DK, yon: 'G', anaGuzergah: true, durakKodu: l[i].kod }], T0 + dk * DK);
+  gel(5, 0); gel(5, 1);
+  assert.equal(o.takip.arac('L', 'A1', T0 + DK), null);
+  const s = sefer(o);
+  gel(6, 2);
+  assert.equal(o.takip.arac('L', 'A1', T0 + 2 * DK).sira, 6);
+  assert.equal(sefer(o), s);
+});
+
+test('filodan eski hat yanıtı dönen aracı geri getirmez', () => {
+  const o = kur();
+  o.takip.hatGeldi('T1', [kayitSatiri('A1', 'G', 17, T0)], T0);
+  o.takip.filoGeldi([{ kapino: 'A1', ...yerde('G', 14), zaman: T0 + 3 * DK }], T0 + 3 * DK);
+  o.takip.hatGeldi('T1', [kayitSatiri('A1', 'G', 18, T0 + 2 * DK)], T0 + 3 * DK);
+  assert.equal(o.takip.arac('T1', 'A1', T0 + 3 * DK), null);
+});

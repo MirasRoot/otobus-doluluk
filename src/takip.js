@@ -73,7 +73,7 @@ export class Takip {
     for (const s of this.sorgu.acik.all())
       this.araclar.set(s.kapino, {
         kapino: s.kapino, hat: s.hat, yon: s.yon, sefer: s.id, sira: s.sira, zaman: s.goruldu,
-        esleme: 0, filo: 0, kayip: 0, suphe: false, uzak: false, anaGuzergah: true, lat: null, lon: null,
+        esleme: 0, filo: 0, kayip: 0, suphe: false, yerBelirsiz: false, uzak: false, anaGuzergah: true, lat: null, lon: null,
       });
   }
 
@@ -111,15 +111,17 @@ export class Takip {
       gelen.add(r.kapino);
       const a = this.araclar.get(r.kapino);
       const ayni = a && a.hat === hat && a.yon === r.yon && r.zaman - a.zaman <= this.t.seferKopma;
-      const bulunan = koddanSira(r, duraklar, ayni ? a.sira : null);
+      const bulunan = koddanSira(r, duraklar, ayni && !a.yerBelirsiz ? a.sira : null);
       const sira = bulunan ?? 0;
       const y = {
         ...a, kapino: r.kapino, hat, yon: r.yon, sira, esleme: simdi, filo: 0, kayip: 0,
-        suphe: bulunan === null, uzak: rotaUzakligi(r, duraklar) > this.t.rotaUzakligi,
+        // Filodan eski kalan hat yanıtı, filonun gördüğü dönüşü geçersiz kılamaz.
+        suphe: bulunan === null || Boolean(ayni && a.suphe && !a.yerBelirsiz && r.zaman < a.zaman),
+        yerBelirsiz: bulunan === null, uzak: rotaUzakligi(r, duraklar) > this.t.rotaUzakligi,
         anaGuzergah: r.anaGuzergah, lat: r.lat, lon: r.lon, zaman: Math.max(r.zaman, ayni ? a.zaman : 0),
       };
       this.araclar.set(r.kapino, y);
-      if (!ayni || this.basaDondu(a.sira, sira, duraklar.length)) this.#seferAc(y, simdi);
+      if (!ayni || (!a.yerBelirsiz && !y.suphe && this.basaDondu(a.sira, sira, duraklar.length))) this.#seferAc(y, simdi);
       else this.sorgu.gor.run(y.zaman, sira, y.sefer);
     }
     // Tek yanıtta görünmeyen araç hemen silinmez (gerçek veride kısa düşmeler var).

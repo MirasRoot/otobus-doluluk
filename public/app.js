@@ -76,7 +76,7 @@ function yorumSatiri(y, simdi, yenile) {
     type: 'button', textContent: y.onay ? `Hâlâ öyle (${y.onay})` : 'Hâlâ öyle',
     onclick: async () => {
       onay.disabled = true;
-      try { const r = await api(`/api/yorum/${y.id}/onay`, {}); onay.textContent = `Hâlâ öyle (${r.onay})`; } catch (h) { bildir(h.message); }
+      try { const r = await api(`/api/yorum/${y.id}/onay`, {}); onay.textContent = r.onay ? `Hâlâ öyle (${r.onay})` : 'Hâlâ öyle'; if (!r.sayildi) bildir('Bu bağlantıdan zaten sayılmış.'); } catch (h) { bildir(h.message); }
     },
   });
   const sikayet = el('button', {
@@ -180,7 +180,8 @@ function durumYazisi(yaklasan, toplam) {
 // Yazarken ya da liste kutusu açıkken yenileme bekler; alan yalnızca odaktaysa beklemez.
 let sonTus = 0;
 function mesgul() {
-  return document.activeElement?.tagName === 'SELECT' || Date.now() - sonTus < 10_000;
+  const a = document.activeElement;
+  return (a?.tagName === 'SELECT' && !['yon', 'durak'].includes(a.id)) || Date.now() - sonTus < 10_000;
 }
 
 function odagiKoru(ciz) {

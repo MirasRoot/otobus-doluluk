@@ -26,7 +26,7 @@ test('kimse bakmıyorsa istek atılmaz; tek hatta filo çekilmez', async () => {
   assert.equal(o.veri.cagri.length, 0);
   for (let i = 0; i < 60; i++) { o.saat.simdi += 60_000; await o.toplayici.izle('T1'); await o.toplayici.adim(); }
   assert.ok(!o.veri.cagri.includes('filo'));
-  assert.ok(o.veri.cagri.length >= 45 && o.veri.cagri.length <= 62, String(o.veri.cagri.length));
+  assert.ok(o.veri.cagri.length >= 28 && o.veri.cagri.length <= 62, String(o.veri.cagri.length));
 });
 
 test('aynı hattın eşzamanlı istekleri birleşir; sınır dolunca "sinir" döner', async () => {
@@ -51,8 +51,8 @@ test('hata sonrası beklenir ve hak geri verilmez', async () => {
 test('ilk açılış seli düzenli yenilemeyi aç bırakmaz', async () => {
   const o = kur();
   for (let i = 0; i < 80; i++) await o.toplayici.izle(`H${i}`, `k${i}`);
-  assert.equal(o.veri.cagri.length, 45);
-  o.saat.simdi += 60_000;
+  assert.equal(o.veri.cagri.length, 35);
+  o.saat.simdi += 70_000;
   await o.toplayici.adim();
   assert.equal(o.veri.cagri.at(-1), 'filo');
 });
@@ -89,4 +89,21 @@ test('8 dakika önce bakılmış hat yeniden açılınca hemen tazelenir', async
   o.veri.hat.T1 = [kayitSatiri('A1', 'G', 6, o.saat.simdi)];
   await o.toplayici.izle('T1', 'a');
   assert.equal(o.takip.hatAraclari('T1', o.saat.simdi).araclar.length, 1);
+});
+
+test('yoğun yükte düzenli yenileme uzun süre durmaz; tek bozuk hat servisi kapatmaz', async () => {
+  const o = kur();
+  o.veri.filo = Array.from({ length: 150 }, (_, i) => ({ kapino: `X${i}`, lat: 41, lon: 29, zaman: T0 }));
+  const esk = o.toplayici.kaynak.hat;
+  o.toplayici.kaynak.hat = async (h) => { if (h === 'BOZUK') throw new Error('x'); return esk(h); };
+  let son = T0, enUzun = 0, onceki = 0;
+  for (let s = 0; s < 3 * 3600; s += 5) {
+    o.saat.simdi = T0 + s * 1000;
+    if (s % 20 === 0) { await o.toplayici.izle('BOZUK', 'b'); await o.toplayici.izle(`N${Math.floor(s / 60)}`, `n${s}`); }
+    await o.toplayici.adim();
+    if (o.toplayici.filoZamani !== onceki) { onceki = o.toplayici.filoZamani; son = o.saat.simdi; }
+    enUzun = Math.max(enUzun, o.saat.simdi - son);
+    assert.ok(o.toplayici.genelBekle <= o.saat.simdi, 'genel bekleme açılmamalı');
+  }
+  assert.ok(enUzun <= 4 * 60_000, `filo ${enUzun / 1000} sn durdu`);
 });
