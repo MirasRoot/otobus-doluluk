@@ -197,3 +197,15 @@ test('reddedilen numara aynı bağlantıdaki sonraki yorumu engellemez; bölünm
   assert.equal((await yaz('A1', 'ara 0532')).kod, 200);
   assert.equal((await yaz('A1', 'devamı 123 45 67')).kod, 422);
 });
+
+test('eski hat yeniden açılınca son konum zamanı ve sınır bilgisi ekrana gider', async (t) => {
+  const { o, s } = await hazir(t);
+  assert.equal((await s.iste('/api/hat/T1')).v.sonKonum, T0);
+  o.saat.simdi += 60 * DK;
+  for (let i = 0; i < 90; i++) o.db.prepare('INSERT INTO istek VALUES (?, ?, 1)').run(o.saat.simdi, 'x');
+  let v = (await s.iste('/api/hat/T1')).v;
+  assert.deepEqual([v.durum, v.araclar.length, v.sonKonum], ['sinir', 0, T0]);
+  v = (await s.iste('/api/hat/T1')).v;
+  assert.equal(v.simdi - v.sonKonum, 60 * DK, 'ikinci yenilemede de eskiliği belli');
+  assert.equal((await s.iste('/api/hat/T2')).v.sonKonum, null);
+});

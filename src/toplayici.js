@@ -69,6 +69,12 @@ export class Toplayici {
     return this.saat() - (this.takip.hatZamani.get(hat) ?? 0) <= this.tazelik.esleme;
   }
 
+  /** Bu hat için İETT'den en son ne zaman konum geldi? Hiç gelmediyse null. */
+  sonKonum(hat) {
+    const z = this.takip.hatZamani.get(hat);
+    return z ? Math.max(z, this.filoZamani) : null;
+  }
+
   #izleyenEkle(hat, kim) {
     const simdi = this.saat();
     if (!this.izlenen.has(hat)) this.izlenen.set(hat, new Map());
@@ -91,7 +97,7 @@ export class Toplayici {
     this.#izleyenSupur();
     const izleniyordu = this.izlenen.has(hat);
     const z = this.takip.hatZamani.get(hat) ?? 0;
-    const konumYasi = this.saat() - Math.max(z, this.filoZamani);
+    const konumYasi = this.saat() - (this.sonKonum(hat) ?? 0);
     // İzlenen hattı düzenli yenileme taze tutar, yeni hatların hakkını harcamaz.
     if (izleniyordu && z) {
       this.#izleyenEkle(hat, kim);

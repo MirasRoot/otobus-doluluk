@@ -124,7 +124,7 @@ export function sunucuKur({ ayar, statik, kayit, takip, toplayici, yorumlar, saa
     const { araclar, belirsiz } = takip.hatAraclari(hat, simdi);
     return {
       kod: hat, ad: hatAdi.get(hat), simdi, durum, belirsiz,
-      esleme: takip.hatZamani.get(hat) ?? null,
+      esleme: takip.hatZamani.get(hat) ?? null, sonKonum: toplayici.sonKonum(hat),
       yonler: Object.fromEntries(Object.entries(statik.duraklar[hat] ?? {}).map(([y, v]) => [
         y, { ad: v.ad, duraklar: v.duraklar.map((d) => ({ kod: d.kod, ad: d.ad })) }])),
       araclar: araclar.map((a) => aracOzeti(a, simdi)),

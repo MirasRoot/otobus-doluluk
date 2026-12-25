@@ -187,7 +187,7 @@ function aracKarti(a, hedef, simdi) {
 }
 
 function durumYazisi(yaklasan, toplam) {
-  if (!toplam && !hat.araclar.length && uyariYazisi()) return '';
+  if (!toplam && uyariYazisi()) return '';
   const b = hat.belirsiz ? ` ${hat.belirsiz} aracın yönü doğrulanıyor, kesinleşince görünecek.` : '';
   if (!toplam) return `Bu yönde şu an görünen araç yok.${b}`;
   if (!yaklasan) return `Durağına yaklaşan araç yok; ${toplam} araç durağını geçmiş.${b}`;
@@ -206,8 +206,10 @@ function uyariYazisi() {
   if (kopuk) return `Bağlantı kurulamıyor. Bilgiler ${once(alindi, Date.now())} alındı; araçlar o zamandan beri ilerlemiş olabilir.`;
   if (hat.durum === 'kisisel') return 'Kısa sürede çok hat açtın. Birkaç dakika sonra yeniden dene; bu hattın yorumlarını şimdi de okuyabilirsin.';
   if (hat.durum === 'servis') return 'İETT konum servisi şu an yanıt vermiyor. Sayfa açık kalsın, gelince kendiliğinden görünür.';
-  if (hat.durum === 'sinir' && !hat.esleme) return 'İETT saatte sınırlı sayıda sorguya izin veriyor ve bu saatin hakkı doldu. Hattın sıraya alındı; sayfa açık kalsın, araçlar gelince kendiliğinden görünür.';
-  if (hat.belirsiz && !hat.araclar.length && simdiki() - hat.esleme > 15 * 60_000) return 'Şu an çok hat izlendiği için bu hattın bilgisi gecikiyor. Yerinden emin olmadığımız araçları göstermiyoruz; sayfa açık kalsın.';
+  const gorunen = hat.araclar.some((a) => simdiki() - a.konumZamani <= GIZLE_KONUM);
+  if (hat.durum === 'sinir' && !gorunen) return 'İETT saatte sınırlı sayıda sorguya izin veriyor ve bu saatin hakkı doldu. Hattın sıraya alındı; sayfa açık kalsın, araçlar gelince kendiliğinden görünür.';
+  if (!gorunen && simdiki() - (hat.sonKonum ?? 0) > GIZLE_KONUM) return 'Bu hat için bir süredir yeni konum gelmedi. Araç olmadığı anlamına gelmez; sayfa açık kalsın, gelince kendiliğinden görünür.';
+  if (!gorunen && hat.belirsiz && simdiki() - hat.esleme > 15 * 60_000) return 'Şu an çok hat izlendiği için bu hattın bilgisi gecikiyor. Yerinden emin olmadığımız araçları göstermiyoruz; sayfa açık kalsın.';
   return '';
 }
 
