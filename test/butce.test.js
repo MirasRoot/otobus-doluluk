@@ -26,11 +26,11 @@ test('kimse bakmıyorsa istek atılmaz; tek hatta filo çekilmez', async () => {
   assert.equal(o.veri.cagri.length, 0);
   for (let i = 0; i < 60; i++) { o.saat.simdi += 60_000; await o.toplayici.izle('T1'); await o.toplayici.adim(); }
   assert.ok(!o.veri.cagri.includes('filo'));
-  assert.ok(o.veri.cagri.length >= 28 && o.veri.cagri.length <= 62, String(o.veri.cagri.length));
+  assert.ok(o.veri.cagri.length >= 45 && o.veri.cagri.length <= 62, String(o.veri.cagri.length));
 });
 
 test('aynı hattın eşzamanlı istekleri birleşir; sınır dolunca "sinir" döner', async () => {
-  const o = kur({ butce: { saatlik: 2, duzenli: 1, talep: 2 } });
+  const o = kur({ butce: { saatlik: 2, talep: 2, talepAyrilan: 1 } });
   o.veri.hat.T1 = [kayitSatiri('A1', 'G', 3, T0)];
   await Promise.all(Array.from({ length: 20 }, () => o.toplayici.izle('T1')));
   assert.equal(o.veri.cagri.length, 1);
@@ -77,7 +77,8 @@ test('bir bağlantı en çok 4 hattı canlı tutar; kişisel hak yalnız gerçek
   o.veri.hata = true;
   for (let i = 0; i < 10; i++) await o.toplayici.izle('Z', 'z', () => { hak++; return true; });
   assert.equal(hak, 1);
-  assert.equal(await o.toplayici.izle('Y', 'y', () => false), 'sinir');
+  o.veri.hata = false;
+  assert.equal(await o.toplayici.izle('Y', 'y', () => false), 'kisisel');
   assert.ok(!o.toplayici.izlenen.has('Y'));
 });
 
@@ -106,4 +107,25 @@ test('yoğun yükte düzenli yenileme uzun süre durmaz; tek bozuk hat servisi k
     assert.ok(o.toplayici.genelBekle <= o.saat.simdi, 'genel bekleme açılmamalı');
   }
   assert.ok(enUzun <= 4 * 60_000, `filo ${enUzun / 1000} sn durdu`);
+});
+
+test('sınıra takılan yeni hat sıraya girer ve düzenli yenilemeyle kendiliğinden gelir', async () => {
+  const o = kur();
+  for (let i = 0; i < 35; i++) await o.toplayici.izle(`H${i}`, `k${i}`);
+  o.veri.hat.T1 = [kayitSatiri('A1', 'G', 3, T0)];
+  assert.equal(await o.toplayici.izle('T1', 'yeni', () => true), 'sinir');
+  o.veri.filo = Array.from({ length: 150 }, (_, i) => ({ kapino: `X${i}`, lat: 41, lon: 29, zaman: T0 }));
+  for (let s = 0; s < 240 && !o.takip.hatZamani.has('T1'); s += 5) {
+    o.saat.simdi += 5000;
+    if (s % 20 === 0) await o.toplayici.izle('T1', 'yeni', () => true);
+    await o.toplayici.adim();
+  }
+  assert.ok(o.takip.hatZamani.has('T1'), '4 dakikada gelmeli');
+});
+
+test('izlenen hattın bayat eşlemesi yeni hatların hakkını harcamaz', async () => {
+  const o = kur();
+  await o.toplayici.izle('T1', 'a');
+  for (let s = 0; s < 90 * 60; s += 20) { o.saat.simdi += 20_000; await o.toplayici.izle('T1', 'a'); }
+  assert.equal(o.veri.cagri.length, 1);
 });

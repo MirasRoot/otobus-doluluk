@@ -21,7 +21,7 @@ const statik = await statikYukle(ayar.veriKlasoru, iett);
 const takip = new Takip(db, statik.duraklar, ayar.tazelik);
 takip.yukle(Date.now());
 const toplayici = new Toplayici({
-  kaynak: iett, butce: new Butce(db, ayar.butce), takip, tazelik: ayar.tazelik, duzenliAralik: ayar.butce.duzenliAralik,
+  kaynak: iett, butce: new Butce(db, ayar.butce), takip, tazelik: ayar.tazelik,
 });
 const sunucu = sunucuKur({ ayar, statik, kayit, takip, toplayici, yorumlar: new Yorumlar(db, ayar.omur) });
 
@@ -29,6 +29,10 @@ const saatler = [
   setInterval(() => toplayici.adim().catch((h) => console.error(`yenileme: ${h.message}`)), 5000),
   setInterval(() => temizle(db, kayit, ayar), 6 * SAAT),
 ];
+sunucu.on('error', (h) => {
+  console.error(h.code === 'EADDRINUSE' ? `${ayar.port} numaralı kapı başka bir program tarafından kullanılıyor.` : h.message);
+  process.exit(1);
+});
 sunucu.listen(ayar.port, ayar.adres, () => console.log(`Hazır: http://localhost:${ayar.port} (${statik.hatlar.length} hat)`));
 
 for (const s of ['SIGINT', 'SIGTERM'])

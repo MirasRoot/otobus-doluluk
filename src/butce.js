@@ -2,13 +2,14 @@ import { SAAT } from './ayar.js';
 
 /**
  * İETT konum servisine giden istek hakkı. Hak istekten önce ayrılır, hatada geri verilmez.
- * Düzenli yenileme ile ilk açılışların payları ayrı: biri öbürünü aç bırakamaz.
+ * İki kullanım vardır: düzenli yenileme (izlenen hatlar ve filo) ve talep (yeni açılan hat).
  */
 export class Butce {
-  constructor(db, { saatlik, duzenli, talep }) {
+  constructor(db, { saatlik, talep, talepAyrilan }) {
     this.db = db;
     this.saatlik = saatlik;
-    this.pay = { duzenli, talep };
+    this.talep = talep;
+    this.talepAyrilan = talepAyrilan;
     this.say = db.prepare('SELECT count(*) AS n, coalesce(sum(duzenli), 0) AS d FROM istek WHERE zaman > ?');
     this.ekle = db.prepare('INSERT INTO istek (zaman, uc, duzenli) VALUES (?, ?, ?)');
   }
@@ -19,7 +20,17 @@ export class Butce {
 
   dolu(duzenli = false, simdi = Date.now()) {
     const { n, d } = this.say.get(simdi - SAAT);
-    return n >= this.saatlik || (duzenli ? d >= this.pay.duzenli : n - d >= this.pay.talep);
+    return n >= this.saatlik || (duzenli ? d >= this.duzenliPay(n - d) : n - d >= this.talep);
+  }
+
+  duzenliPay(talepKullanilan) {
+    return this.saatlik - Math.max(this.talepAyrilan, talepKullanilan);
+  }
+
+  /** Düzenli yenilemenin hakkını saate eşit yayan aralık (ms). */
+  duzenliAralik(simdi = Date.now()) {
+    const { n, d } = this.say.get(simdi - SAAT);
+    return SAAT / this.duzenliPay(n - d);
   }
 
   al(uc, duzenli = false, simdi = Date.now()) {

@@ -2,8 +2,8 @@ const IZLEME_SINIRI = 4;
 
 /** İETT'den ne zaman, neyin çekileceğine karar verir. Kimse bakmıyorsa istek atmaz. */
 export class Toplayici {
-  constructor({ kaynak, butce, takip, tazelik, duzenliAralik, saat = Date.now, uyar = console.error }) {
-    Object.assign(this, { kaynak, butce, takip, tazelik, duzenliAralik, saat, uyar });
+  constructor({ kaynak, butce, takip, tazelik, saat = Date.now, uyar = console.error }) {
+    Object.assign(this, { kaynak, butce, takip, tazelik, saat, uyar });
     this.izlenen = new Map();
     this.suren = new Map();
     this.filoZamani = 0;
@@ -11,6 +11,7 @@ export class Toplayici {
     this.ariza = new Map();
     this.ardArda = new Set();
     this.genelBekle = 0;
+    this.adimSuruyor = false;
   }
 
   /** Geri çekilme hat başınadır; arada başarı olmadan üç farklı uç hata verirse servis kapalı sayılır. */
@@ -22,7 +23,9 @@ export class Toplayici {
     if (this.suren.has(anahtar)) return this.suren.get(anahtar);
     if (this.bekliyor(anahtar)) return Promise.resolve('servis');
     // Kişisel hak yalnız istek gerçekten gidecekse harcanır.
-    if (izin && (this.butce.dolu(duzenli, this.saat()) || !izin())) return Promise.resolve('sinir');
+    if (!duzenli && this.#yenilemeGecikti()) return Promise.resolve('sinir');
+    if (izin && this.butce.dolu(duzenli, this.saat())) return Promise.resolve('sinir');
+    if (izin && !izin()) return Promise.resolve('kisisel');
     if (!this.butce.al(anahtar, duzenli, this.saat())) return Promise.resolve('sinir');
     const soz = is().then(
       (sonuc) => { this.ariza.delete(anahtar); this.ardArda.clear(); return sonuc ?? 'tamam'; },
@@ -36,6 +39,13 @@ export class Toplayici {
     ).finally(() => this.suren.delete(anahtar));
     this.suren.set(anahtar, soz);
     return soz;
+  }
+
+  /** Haklar tükenirken boşalan yeri hep yeni hatlar kapmasın: yenileme geciktiyse sıra onundur. */
+  #yenilemeGecikti() {
+    const simdi = this.saat();
+    return this.izlenen.size > 1 && this.butce.kullanilan(simdi) >= this.butce.saatlik - 2
+      && simdi - this.sonDuzenli > 1.5 * this.butce.duzenliAralik(simdi);
   }
 
   hatCek(hat, duzenli = false, izin = null) {
@@ -82,34 +92,51 @@ export class Toplayici {
     const izleniyordu = this.izlenen.has(hat);
     const z = this.takip.hatZamani.get(hat) ?? 0;
     const konumYasi = this.saat() - Math.max(z, this.filoZamani);
-    // İzlenen hattı düzenli yenileme taze tutar; yeni açılanda konumun yaşına da bakılır.
-    if (this.hatYeni(hat) && (izleniyordu || konumYasi <= this.tazelik.filo)) {
+    // İzlenen hattı düzenli yenileme taze tutar, yeni hatların hakkını harcamaz.
+    if (izleniyordu && z) {
+      this.#izleyenEkle(hat, kim);
+      return this.bekliyor(`hat:${hat}`) && !this.hatYeni(hat) ? 'servis' : 'tamam';
+    }
+    if (this.hatYeni(hat) && konumYasi <= this.tazelik.filo) {
       this.#izleyenEkle(hat, kim);
       return 'tamam';
     }
     const sonuc = await this.hatCek(hat, false, izin);
-    if (sonuc !== 'sinir' || izleniyordu || this.hatYeni(hat) || this.butce.dolu(false, this.saat())) this.#izleyenEkle(hat, kim);
-    return sonuc === 'sinir' && this.hatYeni(hat) ? 'tamam' : sonuc;
+    // Sınıra takılan hat sıraya girer: düzenli yenileme hiç verisi olmayanı en öne alır.
+    if (sonuc !== 'kisisel' || izleniyordu) this.#izleyenEkle(hat, kim);
+    return sonuc;
   }
 
   /** Düzenli yenilemede sıradaki iş; yoksa null. */
   siradaki() {
     const simdi = this.saat();
     this.#izleyenSupur();
-    if (!this.izlenen.size || simdi - this.sonDuzenli < this.duzenliAralik) return null;
+    if (!this.izlenen.size || simdi - this.sonDuzenli < this.butce.duzenliAralik(simdi)) return null;
     const yas = (h) => simdi - (this.takip.hatZamani.get(h) ?? 0);
-    const eski = [...this.izlenen.keys()].filter((h) => !this.bekliyor(`hat:${h}`)).sort((a, b) => yas(b) - yas(a))[0];
+    // Aracı gizlenen (dönüşe geçmiş, eşlemesi eskimiş) hat öne alınır: hepsi gizliyse 10 dk daha eski sayılır.
+    const oncelik = (h) => {
+      const { araclar, belirsiz } = this.takip.hatAraclari(h, simdi);
+      return yas(h) + (belirsiz ? (10 * 60_000 * belirsiz) / (araclar.length + belirsiz) : 0);
+    };
+    const eski = [...this.izlenen.keys()].filter((h) => !this.bekliyor(`hat:${h}`))
+      .map((h) => [oncelik(h), h]).sort((a, b) => b[0] - a[0])[0]?.[1];
     // Tek hat izleniyorsa hat ucu hem konumu hem eşlemeyi verir; filoya gerek yok.
     if (this.izlenen.size === 1) return eski && yas(eski) >= this.tazelik.tekHat ? eski : null;
-    if (simdi - this.filoZamani >= this.tazelik.filo && !this.bekliyor('filo')) return 'filo';
-    return eski && yas(eski) >= 5 * 60_000 ? eski : null;
+    const filoAraligi = this.izlenen.size > 10 ? this.tazelik.filoKalabalik : this.tazelik.filo;
+    if (simdi - this.filoZamani >= filoAraligi && !this.bekliyor('filo')) return 'filo';
+    return eski && yas(eski) >= 3 * 60_000 ? eski : null;
   }
 
   async adim() {
     this.takip.supur(this.saat());
+    if (this.adimSuruyor) return;
     const is = this.siradaki();
     if (!is) return;
-    this.sonDuzenli = this.saat();
-    await (is === 'filo' ? this.filoCek() : this.hatCek(is, true));
+    this.adimSuruyor = true;
+    try {
+      const bas = this.saat();
+      const sonuc = await (is === 'filo' ? this.filoCek() : this.hatCek(is, true));
+      if (sonuc !== 'sinir') this.sonDuzenli = bas;
+    } finally { this.adimSuruyor = false; }
   }
 }

@@ -19,7 +19,7 @@
   <section id="hatSec">
     <label for="ara">Hangi hattı bekliyorsun?</label>
     <input id="ara" type="search" autocomplete="off" placeholder="500T, 15F, Kadıköy">
-    <ul id="hatListe" class="hatlar"></ul>
+    <div id="hatListe"></div>
   </section>
   <section id="hatEkrani" hidden>
     <div class="secim">
@@ -27,6 +27,7 @@
       <label>Durağın <select id="durak"></select></label>
     </div>
     <p id="durum" class="durum" role="status"></p>
+    <p id="uyari" class="uyari" role="status" hidden></p>
     <ol id="araclar" class="araclar"></ol>
     <h2>Hat hakkında</h2>
     <div id="hatYorum"></div>

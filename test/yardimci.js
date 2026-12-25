@@ -31,7 +31,7 @@ export function kur(ek = {}) {
     filo: async () => { veri.cagri.push('filo'); return veri.filo; },
   };
   const butce = new Butce(db, ek.butce ?? ayar.butce);
-  const toplayici = new Toplayici({ kaynak, butce, takip, tazelik: ayar.tazelik, duzenliAralik: ayar.butce.duzenliAralik, saat: () => saat.simdi, uyar: () => {} });
+  const toplayici = new Toplayici({ kaynak, butce, takip, tazelik: ayar.tazelik, saat: () => saat.simdi, uyar: () => {} });
   const yorumlar = new Yorumlar(db, ayar.omur);
   return { saat, db, kayit, takip, veri, butce, toplayici, yorumlar };
 }

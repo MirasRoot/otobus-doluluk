@@ -64,6 +64,7 @@ export function sunucuKur({ ayar, statik, kayit, takip, toplayici, yorumlar, saa
   const hatlar = statik.hatlar
     .map((h) => ({ kod: h.kod, ad: h.ad }))
     .sort((a, b) => a.kod.localeCompare(b.kod, 'tr', { numeric: true }));
+  const deneme = ayar.denemeHatlari.filter((k) => hatlar.some((h) => h.kod === k));
   const hatAdi = new Map(hatlar.map((h) => [h.kod, h.ad]));
   const izinliHost = new Set([`localhost:${ayar.port}`, `127.0.0.1:${ayar.port}`]);
 
@@ -115,7 +116,9 @@ export function sunucuKur({ ayar, statik, kayit, takip, toplayici, yorumlar, saa
   async function hatGetir(kod, ip) {
     const hat = hatBul(kod);
     const onek = ipOnek(ip);
-    const durum = await toplayici.izle(hat, onek, () =>
+    // Kişisel hat açma sınırı kendi bilgisayarında deneyen kişiye uygulanmaz; toplam bütçe yine geçerlidir.
+    const yerel = ip === '127.0.0.1' || ip === '::1';
+    const durum = await toplayici.izle(hat, onek, () => yerel ||
       hiz.hatAcSaat.var(onek, saat()) && hiz.hatAc.al(onek, saat()) && hiz.hatAcSaat.al(onek, saat()));
     const simdi = saat();
     const { araclar, belirsiz } = takip.hatAraclari(hat, simdi);
@@ -264,7 +267,7 @@ export function sunucuKur({ ayar, statik, kayit, takip, toplayici, yorumlar, saa
     }
     if (['cross-site', 'same-site'].includes(istek.headers['sec-fetch-site'])) throw new Hata(403, 'İzin yok.');
     if (!hiz.okuma.al(ipOnek(ip), saat())) throw new Hata(429, 'Çok sık yenilendi. Biraz bekle.');
-    if (yol === '/api/hatlar') return { hatlar };
+    if (yol === '/api/hatlar') return { hatlar, deneme };
     let p;
     try { p = yol.split('/').slice(2).map(decodeURIComponent); } catch { throw new Hata(400, 'Geçersiz adres.'); }
     if (p[0] === 'hat' && p.length === 2) return hatGetir(p[1], ip);

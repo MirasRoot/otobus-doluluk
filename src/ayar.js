@@ -13,14 +13,16 @@ export const ayar = {
   butce: {
     // İETT belgesi v1.5 madde 6.1: serviste saatte en çok 100 istek. 10'u pay olarak bırakılır.
     saatlik: 90,
-    // Paylar kesin ayrıdır (55 + 35 = 90): yeni açılan hatlar düzenli yenilemeyi, yenileme de onları aç bırakamaz.
-    duzenli: 55,
+    // Yeni açılan hatlar saatte en çok 35 hak alır. Düzenli yenileme kalanın hepsini kullanır,
+    // ama yeni hatlara her an en az 15 hak bırakır; aralığı kalan hakka göre açılır.
     talep: 35,
-    duzenliAralik: 66_000,
+    talepAyrilan: 15,
   },
   tazelik: {
     izleyici: 2 * DK,
     filo: 90_000,
+    // 10'dan çok hat izlenirken konum seyrekleşir, kalan hak "bu araç hangi hatta" sorusuna gider.
+    filoKalabalik: 150_000,
     tekHat: 60_000,
     konum: 5 * DK,
     // Eşleme (kapı no -> hat) bu süre güvenilir. Filo aracın hatta ilerlediğini gösterirse uzar.
@@ -40,6 +42,8 @@ export const ayar = {
   // Yayından önce avukata sorulacak.
   ipSaklama: 365 * GUN,
   yorumSaklama: 365 * GUN,
+  // Denemenin başladığı yoğun hatlar; açılışta öne çıkar. Öbür hatlar aramayla açılır.
+  denemeHatlari: ['500T', '34AS', '15F', '130Ş', '97'],
   bildirimEsigi: 3,
   yorumUzunlugu: 240,
 };

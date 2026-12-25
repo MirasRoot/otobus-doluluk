@@ -3,6 +3,9 @@ const SEVIYE = ['', 'Boş yer var', 'Ayakta rahat', 'Sıkışık', 'Binilmiyor']
 const NEDEN = { kufur: 'Küfür, hakaret', kisisel: 'Kişisel bilgi', yanlis: 'Yanlış bilgi', diger: 'Diğer' };
 
 let hatlar = [];
+let deneme = [];
+let alindi = 0;      // son başarılı yanıtın bu cihazdaki zamanı
+let kopuk = false;   // son yenileme başarısız
 let hat = null;      // sunucudan gelen son hat görünümü
 let acik = null;     // açık aracın kapı numarası
 let aracVeri = null;
@@ -53,13 +56,20 @@ const sade = (s) => s.toLocaleLowerCase('tr').normalize('NFD').replace(/\p{Mn}/g
 function hatListesi() {
   const q = sade($('ara').value.trim());
   const son = JSON.parse(localStorage.getItem('sonHatlar') || '[]');
-  const l = q
-    ? hatlar.filter((h) => sade(h.kod).startsWith(q)).concat(hatlar.filter((h) => !sade(h.kod).startsWith(q) && sade(h.ad).includes(q)))
-    : son.length ? son.map((k) => hatlar.find((h) => h.kod === k)).filter(Boolean) : hatlar;
-  $('hatListe').replaceChildren(...l.slice(0, 40).map((h) =>
+  const liste = (l) => el('ul', { className: 'hatlar' }, ...l.map((h) =>
     el('li', {}, el('button', { type: 'button', onclick: () => { location.hash = encodeURIComponent(h.kod); } },
       el('span', { className: 'kod', textContent: h.kod }), el('span', { textContent: h.ad })))));
-  if (!l.length) $('hatListe').append(el('li', { className: 'durum', textContent: 'Bu aramaya uyan hat yok.' }));
+  const bul = (kodlar) => kodlar.map((k) => hatlar.find((h) => h.kod === k)).filter(Boolean);
+  if (q) {
+    const l = hatlar.filter((h) => sade(h.kod).startsWith(q)).concat(hatlar.filter((h) => !sade(h.kod).startsWith(q) && sade(h.ad).includes(q)));
+    $('hatListe').replaceChildren(l.length ? liste(l.slice(0, 40)) : el('p', { className: 'durum', textContent: 'Bu aramaya uyan hat yok.' }));
+    return;
+  }
+  const diger = bul(son.filter((k) => !deneme.includes(k)));
+  $('hatListe').replaceChildren(
+    el('h2', { textContent: 'Deneme hatları' }), liste(bul(deneme)),
+    ...(diger.length ? [el('h2', { textContent: 'Son baktıkların' }), liste(diger)] : []),
+    el('p', { className: 'durum', textContent: `Toplam ${hatlar.length} hat var. Öbürlerini yukarıdan ara.` }));
 }
 
 function dolulukYazisi(d, simdi) {
@@ -154,24 +164,31 @@ function aracIci(v) {
   return kutu;
 }
 
+const ESKI_KONUM = 2 * 60_000;
+const GIZLE_KONUM = 5 * 60_000;
+
+/** Sunucu saati. Yanıt gelmese de ilerler; yoksa eski konum "az önce" görünürdü. */
+const simdiki = () => hat.simdi + (Date.now() - alindi);
+
 function aracKarti(a, hedef, simdi) {
+  const eski = simdi - a.konumZamani > ESKI_KONUM;
   const kalan = hedef - a.sira;
-  const nerede = kalan === 0 ? 'Durağında ya da çok yakın' : `${a.yaklasik ? 'Yaklaşık ' : ''}${kalan} durak kaldı`;
+  const nerede = kalan === 0 ? 'Durağında ya da çok yakın' : `${a.yaklasik || eski ? 'Yaklaşık ' : ''}${kalan} durak kaldı`;
   const kalkmadi = a.sira === 0 ? 'ilk durakta, kalkmamış olabilir' : a.durak;
-  const bilgi = [kalkmadi, `konum ${once(a.konumZamani, simdi)}`, a.yorumSayisi ? `${a.yorumSayisi} yorum` : null].filter(Boolean).join(', ');
   const li = el('li', { className: 'arac' }, el('button', {
     type: 'button', className: 'aracBas', ariaExpanded: String(acik === a.kapino), onclick: () => aracAc(a.kapino),
   }, el('span', { className: 'kapi', textContent: a.kapino }),
   el('span', {}, el('span', { className: 'kalan', textContent: `${nerede}. ` }), dolulukYazisi(a.doluluk, simdi)),
-  el('span', { className: 'soluk', textContent: bilgi })));
+  el('span', { className: 'soluk' }, `${kalkmadi}, `,
+    el('span', { className: eski ? 'eskiKonum' : '', textContent: `${eski ? 'eski konum, ' : 'konum '}${once(a.konumZamani, simdi)}` }),
+    a.yorumSayisi ? `, ${a.yorumSayisi} yorum` : '')));
   if (acik === a.kapino && aracVeri?.kapino === a.kapino) li.append(aracIci(aracVeri));
   return li;
 }
 
 function durumYazisi(yaklasan, toplam) {
-  if (hat.durum === 'sinir' && !toplam) return 'İETT\'nin saatlik istek sınırına yaklaşıldı. Bu hattın araçları birazdan gelecek; hat yorumları aşağıda.';
-  if (hat.durum === 'servis' && !toplam) return 'İETT konum servisi şu an yanıt vermiyor.';
-  const b = hat.belirsiz ? ` ${hat.belirsiz} aracın yeri belirsiz, gösterilmiyor.` : '';
+  if (!toplam && !hat.araclar.length && uyariYazisi()) return '';
+  const b = hat.belirsiz ? ` ${hat.belirsiz} aracın yönü doğrulanıyor, kesinleşince görünecek.` : '';
   if (!toplam) return `Bu yönde şu an görünen araç yok.${b}`;
   if (!yaklasan) return `Durağına yaklaşan araç yok; ${toplam} araç durağını geçmiş.${b}`;
   return `Durağına yaklaşan ${yaklasan} araç.${b}`;
@@ -182,6 +199,16 @@ let sonTus = 0;
 function mesgul() {
   const a = document.activeElement;
   return (a?.tagName === 'SELECT' && !['yon', 'durak'].includes(a.id)) || Date.now() - sonTus < 10_000;
+}
+
+/** Veri neden eksik ya da eski? Sorun yoksa boş. */
+function uyariYazisi() {
+  if (kopuk) return `Bağlantı kurulamıyor. Bilgiler ${once(alindi, Date.now())} alındı; araçlar o zamandan beri ilerlemiş olabilir.`;
+  if (hat.durum === 'kisisel') return 'Kısa sürede çok hat açtın. Birkaç dakika sonra yeniden dene; bu hattın yorumlarını şimdi de okuyabilirsin.';
+  if (hat.durum === 'servis') return 'İETT konum servisi şu an yanıt vermiyor. Sayfa açık kalsın, gelince kendiliğinden görünür.';
+  if (hat.durum === 'sinir' && !hat.esleme) return 'İETT saatte sınırlı sayıda sorguya izin veriyor ve bu saatin hakkı doldu. Hattın sıraya alındı; sayfa açık kalsın, araçlar gelince kendiliğinden görünür.';
+  if (hat.belirsiz && !hat.araclar.length && simdiki() - hat.esleme > 15 * 60_000) return 'Şu an çok hat izlendiği için bu hattın bilgisi gecikiyor. Yerinden emin olmadığımız araçları göstermiyoruz; sayfa açık kalsın.';
+  return '';
 }
 
 function odagiKoru(ciz) {
@@ -198,10 +225,13 @@ function odagiKoru(ciz) {
 function ciz() {
   const yon = $('yon').value;
   const hedef = Number($('durak').value);
-  const hepsi = hat.araclar.filter((a) => a.yon === yon);
+  const simdi = simdiki();
+  const hepsi = hat.araclar.filter((a) => a.yon === yon && simdi - a.konumZamani <= GIZLE_KONUM);
   const yaklasan = hepsi.filter((a) => a.sira <= hedef).sort((a, b) => b.sira - a.sira);
   $('durum').textContent = durumYazisi(yaklasan.length, hepsi.length);
-  $('araclar').replaceChildren(...yaklasan.map((a) => aracKarti(a, hedef, hat.simdi)));
+  $('uyari').textContent = uyariYazisi();
+  $('uyari').hidden = !$('uyari').textContent;
+  $('araclar').replaceChildren(...yaklasan.map((a) => aracKarti(a, hedef, simdi)));
   const y = hat.yorumlar.map((x) => yorumSatiri(x, hat.simdi, hatYenile));
   if (!y.length) y.push(el('p', { className: 'soluk', textContent: 'Bu hat için henüz yorum yok.' }));
   y.push(yorumFormu(`hat:${hat.kod}`, { turler: [['hat', 'Hat']], yerTutucu: 'Sabah 8\'de ilk duraktan sonra oturmak zor...', ek: {}, bitti: hatYenile }));
@@ -234,6 +264,8 @@ async function hatGetir(kod, ilk) {
   const v = await api(`/api/hat/${encodeURIComponent(kod)}`);
   if (benim !== sira) return false;
   hat = v;
+  alindi = Date.now();
+  kopuk = false;
   if (ilk) secimleriDoldur();
   if (acik) {
     const kapi = acik;
@@ -246,7 +278,8 @@ async function hatGetir(kod, ilk) {
 
 async function hatYenile() {
   if (!hat) return;
-  try { if (await hatGetir(hat.kod, false)) odagiKoru(ciz); } catch (h) { bildir(h.message); }
+  try { if (await hatGetir(hat.kod, false)) odagiKoru(ciz); }
+  catch { kopuk = true; if (hat) odagiKoru(ciz); }
 }
 
 async function aracAc(kapino, zorla = false) {
@@ -266,7 +299,8 @@ async function yolla() {
   try { kod = decodeURIComponent(location.hash.slice(1)); } catch { /* bozuk adres */ }
   const h = hatlar.find((x) => x.kod === kod);
   sira++;
-  hat = null; acik = null; aracVeri = null;
+  hat = null; acik = null; aracVeri = null; kopuk = false;
+  $('uyari').hidden = true;
   $('hatSec').hidden = Boolean(h);
   $('hatEkrani').hidden = !h;
   $('geri').hidden = !h;
@@ -288,8 +322,10 @@ $('geri').addEventListener('click', () => { location.hash = ''; });
 $('yon').addEventListener('change', () => { durakDoldur(); secimKaydet(); ciz(); });
 $('durak').addEventListener('change', () => { secimKaydet(); ciz(); });
 window.addEventListener('hashchange', yolla);
+// Telefon cebe konup açılınca eski liste durmasın.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && hat) { odagiKoru(ciz); hatYenile(); } });
 
 try {
-  hatlar = (await api('/api/hatlar')).hatlar;
+  ({ hatlar, deneme } = await api('/api/hatlar'));
   yolla();
-} catch (h) { $('hatListe').replaceChildren(el('li', { className: 'durum', textContent: h.message })); }
+} catch (h) { $('hatListe').replaceChildren(el('p', { className: 'durum', textContent: h.message })); }
