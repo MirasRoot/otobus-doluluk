@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#16181d">
+<title>Gelen Otobüs</title>
+<link rel="icon" href="/simge.svg" type="image/svg+xml">
+<link rel="manifest" href="/uygulama.webmanifest">
+<link rel="stylesheet" href="/stil.css">
+</head>
+<body>
+<header class="tabela">
+  <button id="geri" class="geri" type="button" hidden>← Hatlar</button>
+  <h1 id="baslik">Gelen Otobüs</h1>
+  <p id="altbaslik">Binmeden önce, içindekilerden öğren.</p>
+</header>
+<main>
+  <section id="hatSec">
+    <label for="ara">Hangi hattı bekliyorsun?</label>
+    <input id="ara" type="search" autocomplete="off" placeholder="500T, 15F, Kadıköy">
+    <ul id="hatListe" class="hatlar"></ul>
+  </section>
+  <section id="hatEkrani" hidden>
+    <div class="secim">
+      <label>Yön <select id="yon"></select></label>
+      <label>Durağın <select id="durak"></select></label>
+    </div>
+    <p id="durum" class="durum" role="status"></p>
+    <ol id="araclar" class="araclar"></ol>
+    <h2>Hat hakkında</h2>
+    <div id="hatYorum"></div>
+  </section>
+</main>
+<footer>
+  <p>Resmî İETT ya da İBB uygulaması değildir. Yorumlar yolculara aittir.</p>
+  <p>Konum verisi: İETT, <a href="https://data.ibb.gov.tr/license" rel="noopener">İBB Açık Veri Lisansı</a>. Atıf 4.0 Uluslararası (CC BY 4.0) kapsamında lisanslanan kamu sektörü bilgilerini içerir.</p>
+  <p>Hesap gerekmez. Yorum, doluluk ve bildirim gönderirken IP adresin yasal kayıt için yalnız sunucuda tutulur, kimseye gösterilmez.</p>
+</footer>
+<div id="bildirim" class="bildirim" role="alert" hidden></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

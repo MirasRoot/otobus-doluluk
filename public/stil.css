@@ -1,0 +1,65 @@
+:root {
+  color-scheme: light dark;
+  --zemin: light-dark(#f4f3ef, #101216);
+  --kart: light-dark(#fff, #1b1e24);
+  --yazi: light-dark(#1a1c20, #eceae4);
+  --soluk: light-dark(#5d6068, #a2a5ad);
+  --cizgi: light-dark(#d9d7d0, #33373f);
+  --tabela: #16181d;
+  --led: #ffb000;
+  --vurgu: light-dark(#1d4ed8, #8ab4ff);
+  --d1: light-dark(#1b7f4b, #4fc78a);
+  --d2: light-dark(#8a6a00, #e2be45);
+  --d3: light-dark(#b4500b, #f39a55);
+  --d4: light-dark(#b3202c, #ff8088);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--zemin); color: var(--yazi); font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
+main, footer { max-width: 42rem; margin: 0 auto; padding: 1rem; }
+.tabela { background: var(--tabela); color: var(--led); padding: 1rem max(1rem, calc(50vw - 20rem)); }
+.tabela h1 { margin: 0; font: 700 clamp(1.7rem, 8vw, 2.6rem)/1.1 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.tabela p { margin: .35rem 0 0; color: #e8e4da; }
+.geri { background: none; border: 0; color: #e8e4da; padding: .5rem 0; min-height: 44px; }
+h2 { font-size: 1.1rem; margin: 2rem 0 .5rem; }
+label { display: block; font-weight: 600; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; }
+input[type=search], select, textarea { width: 100%; min-height: 48px; margin-top: .3rem; padding: .6rem .7rem; background: var(--kart); border: 1px solid var(--cizgi); border-radius: 8px; font-weight: 400; }
+textarea { resize: vertical; min-height: 76px; }
+ul, ol { list-style: none; margin: 0; padding: 0; }
+.hatlar { margin-top: .75rem; }
+.hatlar button { display: flex; gap: .9rem; align-items: baseline; width: 100%; min-height: 48px; padding: .6rem 0; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--cizgi); }
+.kod { font: 700 1.05rem ui-monospace, Consolas, monospace; flex: 0 0 5.2rem; }
+.secim { display: grid; gap: .8rem; }
+.durum, .soluk { color: var(--soluk); }
+.durum { margin: .9rem 0; }
+.arac { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 12px; margin-bottom: .7rem; }
+.aracBas { display: grid; grid-template-columns: auto 1fr; gap: .1rem .9rem; width: 100%; padding: .85rem; background: none; border: 0; text-align: left; }
+.kapi { grid-row: span 2; align-self: center; background: var(--tabela); color: var(--led); border-radius: 6px; padding: .35rem .55rem; font: 700 1.05rem ui-monospace, Consolas, monospace; min-width: 5rem; text-align: center; }
+.kalan { font-weight: 700; }
+.arac .soluk { font-size: .9rem; }
+.ic { padding: 0 .85rem .95rem; }
+.ic h3 { font-size: .95rem; margin: 1.1rem 0 .3rem; }
+.rozet { font-weight: 700; }
+.d1 { color: var(--d1); } .d2 { color: var(--d2); } .d3 { color: var(--d3); } .d4 { color: var(--d4); }
+.eski { color: var(--soluk); font-weight: 400; }
+.dolu { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.dolu button { min-height: 48px; background: none; border: 2px solid currentColor; border-radius: 8px; font-weight: 700; }
+.yorum { padding: .65rem 0; border-bottom: 1px solid var(--cizgi); }
+.yorum p { margin: 0; overflow-wrap: anywhere; }
+.alt { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; font-size: .88rem; color: var(--soluk); }
+.alt button { min-height: 44px; padding: 0; background: none; border: 0; color: var(--vurgu); }
+.alt select { width: auto; min-height: 44px; margin: 0; }
+form { margin-top: .9rem; }
+fieldset { border: 0; margin: .5rem 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 1.2rem; }
+fieldset label { font-weight: 400; min-height: 44px; display: flex; align-items: center; gap: .45rem; }
+.gonder { min-height: 48px; padding: 0 1.3rem; background: var(--led); color: #16181d; border: 0; border-radius: 8px; font-weight: 700; }
+.formAlt { display: flex; justify-content: space-between; align-items: center; margin-top: .5rem; }
+.hata { color: var(--d4); margin: .4rem 0 0; }
+footer { font-size: .85rem; color: var(--soluk); border-top: 1px solid var(--cizgi); margin-top: 2rem; }
+footer a { color: var(--vurgu); }
+.bildirim { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 2rem); background: var(--tabela); color: #fff; padding: .8rem 1.1rem; border-radius: 8px; }
+@media (min-width: 34rem) { .secim { grid-template-columns: 1fr 1fr; } .dolu { grid-template-columns: repeat(4, 1fr); } }

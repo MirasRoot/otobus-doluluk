@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { kur, kayitSatiri, T0 } from './yardimci.js';
+import { SAAT } from '../src/ayar.js';
+
+test('bir saatlik benzetim: çok hat izlenirken hiçbir kayan saatte 90 aşılmaz', async () => {
+  const o = kur();
+  const zamanlar = [];
+  const esk = o.butce.al.bind(o.butce);
+  o.butce.al = (...a) => { const i = esk(...a); if (i) zamanlar.push(o.saat.simdi); return i; };
+  // Statikte iki hat var ama toplayıcı hat adından bağımsız çalışır.
+  for (let s = 0; s < 3 * 3600; s += 5) {
+    o.saat.simdi = T0 + s * 1000;
+    if (s % 20 === 0) for (let h = 0; h < 40; h++) await o.toplayici.izle(`H${h}`);
+    await o.toplayici.adim();
+  }
+  let en = 0;
+  for (const z of zamanlar) en = Math.max(en, zamanlar.filter((y) => y > z - SAAT && y <= z).length);
+  assert.ok(en <= 90, `en yüksek ${en}`);
+  assert.ok(o.veri.cagri.includes('filo'));
+});
+
+test('kimse bakmıyorsa istek atılmaz; tek hatta filo çekilmez', async () => {
+  const o = kur();
+  for (let i = 0; i < 50; i++) { o.saat.simdi += 60_000; await o.toplayici.adim(); }
+  assert.equal(o.veri.cagri.length, 0);
+  for (let i = 0; i < 60; i++) { o.saat.simdi += 60_000; await o.toplayici.izle('T1'); await o.toplayici.adim(); }
+  assert.ok(!o.veri.cagri.includes('filo'));
+  assert.ok(o.veri.cagri.length >= 50 && o.veri.cagri.length <= 62, String(o.veri.cagri.length));
+});
+
+test('aynı hattın eşzamanlı istekleri birleşir; sınır dolunca "sinir" döner', async () => {
+  const o = kur({ butce: { saatlik: 2, duzenli: 1 } });
+  o.veri.hat.T1 = [kayitSatiri('A1', 'G', 3, T0)];
+  await Promise.all(Array.from({ length: 20 }, () => o.toplayici.izle('T1')));
+  assert.equal(o.veri.cagri.length, 1);
+  assert.equal(await o.toplayici.izle('T2'), 'tamam');
+  assert.equal(await o.toplayici.izle('T3'), 'sinir');
+  assert.equal(o.veri.cagri.length, 2);
+});
+
+test('hata sonrası beklenir ve hak geri verilmez', async () => {
+  const o = kur();
+  o.veri.hata = true;
+  assert.equal(await o.toplayici.izle('T1'), 'servis');
+  assert.equal(await o.toplayici.izle('T1'), 'servis');
+  assert.equal(o.veri.cagri.length, 1);
+  assert.equal(o.butce.kullanilan(o.saat.simdi), 1);
+});
