@@ -27,12 +27,29 @@ test('telefon, kimlik, plaka, bağlantı ve şoför reddedilir', () => {
 });
 
 test('iki yoruma bölünmüş numara yakalanır', () => {
-  assert.equal(bak('123 45 67', { onceki: '0532' }), 'ret');
-  assert.equal(bak('5 kişi var', { onceki: '3 koltuk boş' }), 'tamam');
+  assert.equal(bak('123 45 67', { onceki: ['0532'] }), 'ret');
+  assert.equal(bak('5 kişi var', { onceki: ['3 koltuk boş', '15 dk oldu', '20 kişi'] }), 'tamam');
 });
 
 test('kişi adı şüpheli sayılır, durak adı sayılmaz', () => {
   assert.equal(bak('Ahmet Bey burada'), 'supheli');
   assert.equal(bak('Mehmet Yılmaz arkada oturuyor'), 'supheli');
   assert.equal(bak('Ali Sami Yen çok kalabalık', { durakAdlari: sade('ALİ SAMİ YEN') }), 'tamam');
+});
+
+test('inceleme turunda bulunan atlatmalar kapalı', () => {
+  for (const m of [
+    '0532–123–45–67', '0532 | 123 | 45 | 67', '0532x123x45x67', '٠٥٣٢ ١٢٣ ٤٥ ٦٧', '34_ABC_123', '34–ABC–123', '34 A B C 123', '34 DE 123', '34 AS 500',
+    'a/m/k', 'a,m,k', 'amk1', 'àmk', 'sik tir git', 's.1.k.t.1.r', 'SIKTIR', 'ş.o.f.ö.r kaba',
+  ]) assert.equal(bak(m), 'ret', m);
+  for (const m of ['mehmet yılmaz arkada', 'Kürşat Yılmaz arkada']) assert.equal(bak(m), 'supheli', m);
+  assert.equal(bak('45 67', { onceki: ['0532', '123'] }), 'ret');
+});
+
+test('inceleme turunda bulunan haksız retler geçer', () => {
+  const ek = { hatKodlari: new Set(['15F', '34AS']), durakAdlari: sade('SÜRÜCÜ KURSU | FATİH SULTAN MEHMET HASTANESİ | KAPTAN PAŞA') };
+  for (const m of [
+    '15F 20 dakikadır gelmedi', '34AS 25 dakika bekletti', '07 den 09 a kadar dolu', '12 boş 34 dolu', '15 20 25 30 35 40 dakika bekledik', 'seferler sıktır', 'düğmeye uzun sıktım',
+    'Amine Hatun Camii önü', 'Klima yok. Net söylüyorum', 'Sürücü Kursu durağı dolu', 'Kaptan durağı kalabalık', 'Kaptan Paşa boş', 'Fatih Sultan Mehmet Köprüsü tıkalı', 'CAN SIKICI kalabalık', 'sık tır geçiyor',
+  ]) assert.equal(bak(m, ek), 'tamam', m);
 });

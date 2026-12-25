@@ -13,9 +13,10 @@ export const ayar = {
   butce: {
     // İETT belgesi v1.5 madde 6.1: serviste saatte en çok 100 istek. 10'u pay olarak bırakılır.
     saatlik: 90,
-    // Düzenli yenileme bunun üstüne çıkmaz; kalanı ilk kez açılan hatlara ayrılır.
-    duzenli: 78,
-    duzenliAralik: 40_000,
+    // Paylar: düzenli yenileme en çok 75, kullanıcının ilk açtığı hatlar en çok 45. Toplam yine 90'ı geçmez.
+    duzenli: 75,
+    talep: 45,
+    duzenliAralik: 48_000,
   },
   tazelik: {
     izleyici: 2 * DK,

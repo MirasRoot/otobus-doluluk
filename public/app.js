@@ -104,8 +104,9 @@ function yorumFormu(anahtar, { turler, yerTutucu, ek, bitti }) {
   const hata = el('p', { className: 'hata', role: 'alert', hidden: true });
   const alan = el('textarea', {
     maxLength: 240, placeholder: yerTutucu, ariaLabel: 'Yorumun', value: t.metin,
-    oninput: () => { t.metin = alan.value; sayac.textContent = `${alan.value.length}/240`; hata.hidden = true; },
+    oninput: () => { sonTus = Date.now(); t.metin = alan.value; sayac.textContent = `${alan.value.length}/240`; hata.hidden = true; },
   });
+  alan.dataset.taslak = anahtar;
   sayac.textContent = `${t.metin.length}/240`;
   const secim = turler.length > 1 ? el('fieldset', {}, ...turler.map(([deger, ad]) =>
     el('label', {}, el('input', { type: 'radio', name: `tur-${anahtar}`, value: deger, checked: t.tur === deger, onchange: () => { t.tur = deger; } }), ad))) : null;
@@ -146,8 +147,8 @@ function aracIci(v) {
         } catch (h) { bildir(h.message); }
       },
     }))),
-    yorumFormu(`${v.kapino}:${v.sefer}`, {
-      turler: [['sefer', 'Bu sefer (sefer bitince silinir)'], ['arac', 'Araç arızası (gün sonuna kadar)']],
+    yorumFormu(`arac:${v.kapino}`, {
+      turler: [['sefer', 'Bu sefer (sefer bitince silinir)'], ['arac', 'Araç arızası (gün sonuna kadar, onaylanırsa uzar)']],
       yerTutucu: 'Klima çalışmıyor, arka taraf boş...', ek: { kapino: v.kapino, sefer: v.sefer }, bitti: hatYenile,
     }));
   return kutu;
@@ -176,9 +177,21 @@ function durumYazisi(yaklasan, toplam) {
   return `Durağına yaklaşan ${yaklasan} araç.${b}`;
 }
 
-function odakli() {
+// Yazarken ya da liste kutusu açıkken yenileme bekler; alan yalnızca odaktaysa beklemez.
+let sonTus = 0;
+function mesgul() {
+  return document.activeElement?.tagName === 'SELECT' || Date.now() - sonTus < 10_000;
+}
+
+function odagiKoru(ciz) {
   const a = document.activeElement;
-  return a && ['TEXTAREA', 'SELECT', 'INPUT'].includes(a.tagName) && $('hatEkrani').contains(a) && !['yon', 'durak'].includes(a.id);
+  const anahtar = a?.dataset?.taslak;
+  const secim = anahtar && [a.selectionStart, a.selectionEnd];
+  ciz();
+  if (!anahtar) return;
+  const yeni = [...document.querySelectorAll('textarea')].find((x) => x.dataset.taslak === anahtar);
+  yeni?.focus({ preventScroll: true });
+  yeni?.setSelectionRange(...secim);
 }
 
 function ciz() {
@@ -199,19 +212,20 @@ function secimleriDoldur() {
   const yonler = Object.entries(hat.yonler);
   $('yon').replaceChildren(...yonler.map(([y, v]) => el('option', { value: y, textContent: v.ad || y })));
   if (hat.yonler[kayitli.yon]) $('yon').value = kayitli.yon;
-  durakDoldur(kayitli.durak);
+  durakDoldur(kayitli.durak, kayitli.no);
 }
 
-function durakDoldur(secili) {
+function durakDoldur(secili, no) {
   const d = hat.yonler[$('yon').value]?.duraklar ?? [];
   $('durak').replaceChildren(...d.map((x, i) => el('option', { value: i, textContent: x.ad })));
-  const i = d.findIndex((x) => x.kod === secili);
+  // Halka hatlarda aynı durak iki kez geçer; kayıtlı sıra hâlâ o duraksa o seçilir.
+  const i = d[no]?.kod === secili ? no : d.findIndex((x) => x.kod === secili);
   $('durak').value = String(i >= 0 ? i : Math.max(0, d.length - 1));
 }
 
 function secimKaydet() {
   const d = hat.yonler[$('yon').value]?.duraklar[Number($('durak').value)];
-  localStorage.setItem(`secim:${hat.kod}`, JSON.stringify({ yon: $('yon').value, durak: d?.kod }));
+  localStorage.setItem(`secim:${hat.kod}`, JSON.stringify({ yon: $('yon').value, durak: d?.kod, no: Number($('durak').value) }));
 }
 
 async function hatGetir(kod, ilk) {
@@ -221,15 +235,17 @@ async function hatGetir(kod, ilk) {
   hat = v;
   if (ilk) secimleriDoldur();
   if (acik) {
-    aracVeri = await api(`/api/hat/${encodeURIComponent(kod)}/arac/${encodeURIComponent(acik)}`).catch(() => null);
+    const kapi = acik;
+    const a = await api(`/api/hat/${encodeURIComponent(kod)}/arac/${encodeURIComponent(kapi)}`).catch(() => null);
     if (benim !== sira) return false;
+    if (acik === kapi) aracVeri = a;
   }
   return true;
 }
 
 async function hatYenile() {
   if (!hat) return;
-  try { if (await hatGetir(hat.kod, false)) ciz(); } catch (h) { bildir(h.message); }
+  try { if (await hatGetir(hat.kod, false)) odagiKoru(ciz); } catch (h) { bildir(h.message); }
 }
 
 async function aracAc(kapino, zorla = false) {
@@ -263,7 +279,7 @@ async function yolla() {
   $('durum').textContent = 'Araçlar getiriliyor...';
   try { if (await hatGetir(kod, true)) ciz(); } catch (e) { $('durum').textContent = e.message; }
   // Yazı yazılırken ya da sekme gizliyken yenilenmez.
-  zamanlayici = setInterval(() => { if (!document.hidden && !odakli()) hat ? hatYenile() : yolla(); }, 20_000);
+  zamanlayici = setInterval(() => { if (!document.hidden && !mesgul()) hat ? hatYenile() : yolla(); }, 20_000);
 }
 
 $('ara').addEventListener('input', hatListesi);

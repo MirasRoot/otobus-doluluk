@@ -13,7 +13,7 @@ function ac(yol, sema) {
 
 export function uygulamaDb(klasor) {
   return ac(klasor ? join(klasor, 'uygulama', 'uygulama.db') : ':memory:', `
-    CREATE TABLE IF NOT EXISTS istek (zaman INTEGER NOT NULL, uc TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS istek (zaman INTEGER NOT NULL, uc TEXT NOT NULL, duzenli INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS sefer (
       id INTEGER PRIMARY KEY, kapino TEXT NOT NULL, hat TEXT NOT NULL, yon TEXT NOT NULL,
       basladi INTEGER NOT NULL, goruldu INTEGER NOT NULL, bitti INTEGER, sira INTEGER NOT NULL);

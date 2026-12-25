@@ -56,11 +56,14 @@ test('ömürler: sefer yorumu seferle, araç yorumu gün sonunda, hat yorumu 30 
 });
 
 test('"hâlâ öyle" araç yorumunu uzatır ve kişi başına bir kez sayılır', async (t) => {
-  const { o, s, yaz } = await hazir(t);
+  const { o, s, yaz } = await hazir(t, { guvenilenVekil: '127.0.0.1' });
+  const X = (ip) => ({ 'X-Forwarded-For': ip });
   const { id } = (await yaz('A1', 'Arka kapı bozuk', 'arac')).v;
-  const ilk = await s.iste(`/api/yorum/${id}/onay`, {});
+  const ilk = await s.iste(`/api/yorum/${id}/onay`, {}, X('1.1.1.1'));
   assert.equal(ilk.v.onay, 1);
-  assert.equal((await s.iste(`/api/yorum/${id}/onay`, {}, { Cookie: ilk.cerez })).v.onay, 1);
+  assert.equal((await s.iste(`/api/yorum/${id}/onay`, {}, { ...X('2.2.2.2'), Cookie: ilk.cerez })).v.onay, 1);
+  assert.equal((await s.iste(`/api/yorum/${id}/onay`, {}, X('1.1.1.1'))).v.onay, 1, 'çerezsiz aynı bağlantı');
+  assert.equal((await s.iste(`/api/yorum/${id}/onay`, {})).v.onay, 1, 'yazan kendini onaylayamaz');
   assert.ok(o.yorumlar.al(id, T0 + 20 * 60 * DK), 'ertesi gün de görünür');
 });
 
@@ -74,6 +77,9 @@ test('doluluk 10 dakikada eskir, 60 dakikada kaybolur; yeni seferde görünmez',
   assert.equal(o.yorumlar.doluluk(g.sefer, T0 + 9 * DK).eski, false);
   assert.equal(o.yorumlar.doluluk(g.sefer, T0 + 11 * DK).eski, true);
   assert.equal(o.yorumlar.doluluk(g.sefer, T0 + 61 * DK), null);
+  o.saat.simdi += 3 * DK;
+  const d = (await s.iste('/api/doluluk', { ...g, seviye: 1 }, { Cookie: r.cerez })).v.doluluk;
+  assert.deepEqual([d.seviye, d.adet], [1, 1], 'aynı kişinin yeni bildirimi eskisinin yerine geçer');
 });
 
 test('biten sefere ya da başka hattaki araca yazılamaz', async (t) => {
@@ -94,7 +100,7 @@ test('kişi adı: sefer yorumunda düzeltme istenir, hat yorumunda bekletilir', 
   assert.equal((await s.iste('/api/hat/T1')).v.yorumlar.length, 0);
 });
 
-test('bildirim eşiği: üç kişi ve en az iki bağlantı gerekir; onaylı yorum gizlenmez', async (t) => {
+test('bildirim eşiği: üç ayrı bağlantı gerekir; onaylı yorum gizlenmez', async (t) => {
   const { o, s } = await hazir(t, { guvenilenVekil: '127.0.0.1' });
   const ekle = async (metin) => (await s.iste('/api/yorum', { hat: 'T1', tur: 'hat', metin })).v.id;
   const bildir = (id, ip) => s.iste(`/api/yorum/${id}/bildir`, { neden: 'yanlis' }, { 'X-Forwarded-For': ip });
@@ -103,6 +109,8 @@ test('bildirim eşiği: üç kişi ve en az iki bağlantı gerekir; onaylı yoru
   for (let i = 0; i < 4; i++) await bildir(id, '1.1.1.1');
   assert.deepEqual(await gorunen(), [id], 'tek bağlantı yetmez');
   await bildir(id, '2.2.2.2');
+  assert.deepEqual(await gorunen(), [id], 'iki bağlantı yetmez');
+  await bildir(id, '4.4.4.4');
   assert.deepEqual(await gorunen(), []);
   o.db.prepare("UPDATE yorum SET durum = 'onayli' WHERE id = ?").run(id);
   await bildir(id, '3.3.3.3');
@@ -145,7 +153,7 @@ test('IP kaydı süresi dolunca silinir', async (t) => {
 });
 
 test('hız sınırı: kişi başına 10 dakikada 5 yorum, çerezsiz de bağlantı sınırı', async (t) => {
-  const { s, yaz } = await hazir(t);
+  const { o, s, yaz } = await hazir(t);
   const { cerez } = await yaz('A1', 'yorum sıfır');
   const kodlar = [];
   for (const k of ['bir', 'iki', 'üç', 'dört', 'beş']) kodlar.push((await yaz('A1', `yorum ${k}`, 'sefer', { Cookie: cerez })).kod);
@@ -153,6 +161,9 @@ test('hız sınırı: kişi başına 10 dakikada 5 yorum, çerezsiz de bağlant�
   let son;
   for (let i = 0; i < 30; i++) son = await s.iste('/api/yorum/999/onay', {});
   assert.equal(son.kod, 429);
+  const n = tara(o).length;
+  for (let i = 0; i < 20; i++) await s.iste('/api/yorum', {});
+  assert.equal(tara(o).length, n, 'engellenen istek kaydı büyütmez');
 });
 
 test('başka siteden yazma, yanlış host, JSON dışı ve büyük gövde reddedilir', async (t) => {
@@ -160,6 +171,7 @@ test('başka siteden yazma, yanlış host, JSON dışı ve büyük gövde redded
   const g = { hat: 'T1', tur: 'hat', metin: 'Deneme yorumu' };
   assert.equal((await s.iste('/api/yorum', g, { Origin: 'https://kotu.example' })).kod, 403);
   assert.equal((await s.iste('/api/yorum', g, { 'Sec-Fetch-Site': 'cross-site' })).kod, 403);
+  assert.equal((await s.iste('/api/hat/T2', undefined, { 'Sec-Fetch-Site': 'cross-site' })).kod, 403);
   assert.equal((await s.iste('/api/yorum', g, { 'Content-Type': 'text/plain' })).kod, 415);
   assert.equal((await s.iste('/api/yorum', '[1]')).kod, 400);
   assert.equal((await s.iste('/api/yorum', '{')).kod, 400);

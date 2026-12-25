@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { kur, T0, kayitSatiri, yerde } from './yardimci.js';
 import { saatZamani, tamZaman, gunSonu } from '../src/zaman.js';
 import { hatAyikla, filoAyikla, durakAyikla, jsonSonuc } from '../src/iett.js';
-import { siraBul } from '../src/takip.js';
+import { siraBul, koddanSira } from '../src/takip.js';
 
 const DK = 60_000;
 const sefer = (o, k = 'A1') => o.takip.araclar.get(k)?.sefer;
@@ -71,7 +71,7 @@ test('eski eşleme, rotadan uzaklaşma ve bayat konum aracı gizler', () => {
   o.takip.filoGeldi([{ kapino: 'A1', ...yerde('G', 5), zaman: T0 + 18 * DK }], T0 + 18 * DK);
   assert.ok(o.takip.arac('T1', 'A1', T0 + 18 * DK), 'filo ilerleme gösterdi, eşleme uzar');
   o.takip.filoGeldi([{ kapino: 'A1', ...yerde('G', 19), zaman: T0 + 20 * DK }], T0 + 20 * DK);
-  assert.equal(o.takip.arac('T1', 'A1', T0 + 20 * DK), null, 'son durakta eşleme uzamaz');
+  assert.equal(o.takip.arac('T1', 'A1', T0 + 20 * DK), null, 'son durakta gizlenir');
   o.takip.hatGeldi('T1', [kayitSatiri('A1', 'D', 2, T0 + 21 * DK)], T0 + 21 * DK);
   o.takip.filoGeldi([{ kapino: 'A1', lat: 41.05, lon: 29, zaman: T0 + 22 * DK }], T0 + 22 * DK);
   assert.equal(o.takip.arac('T1', 'A1', T0 + 22 * DK), null, 'rotadan uzak');
@@ -114,4 +114,40 @@ test('yeniden başlatmada açık sefer sürer', () => {
   assert.equal(y.arac('T1', 'A1', T0 + 2 * DK), null, 'doğrulanana kadar gizli');
   y.hatGeldi('T1', [kayitSatiri('A1', 'G', 6, T0 + 3 * DK)], T0 + 3 * DK);
   assert.equal(y.araclar.get('A1').sefer, s);
+});
+
+test('dönüşe geçen araç eski yönde gösterilmez; hat ucu doğrulayınca yeni sefer açılır', () => {
+  const o = kur();
+  o.takip.hatGeldi('T1', [kayitSatiri('A1', 'G', 17, T0)], T0);
+  const s = sefer(o);
+  const filo = (i, dk) => o.takip.filoGeldi([{ kapino: 'A1', ...yerde('G', i), zaman: T0 + dk * DK }], T0 + dk * DK);
+  filo(18, 1);
+  assert.ok(o.takip.arac('T1', 'A1', T0 + DK));
+  filo(16, 3); filo(14, 4);
+  assert.equal(o.takip.arac('T1', 'A1', T0 + 4 * DK), null);
+  o.takip.hatGeldi('T1', [kayitSatiri('A1', 'D', 6, T0 + 5 * DK)], T0 + 5 * DK);
+  assert.ok(o.takip.arac('T1', 'A1', T0 + 5 * DK));
+  assert.notEqual(sefer(o), s);
+});
+
+test('hat ucundan gelen rotadan uzak araç da gizlenir', () => {
+  const o = kur();
+  o.takip.hatGeldi('T1', [{ ...kayitSatiri('A1', 'G', 5, T0), lat: 41.05 }], T0);
+  assert.equal(o.takip.arac('T1', 'A1', T0), null);
+});
+
+test('durak kodu halka hatta doğru bacağı seçer; belirsizse araç gizlenir', () => {
+  const l = [['a', 0], ['b', 1], ['c', 2], ['c2', 2], ['b2', 1], ['b', 1], ['a', 0]].map(([kod, x]) => ({ kod, lat: 41, lon: 29 + x * 0.01 }));
+  assert.equal(koddanSira({ ...l[4], durakKodu: 'b2' }, l, null), 4);
+  assert.equal(koddanSira({ ...l[1], durakKodu: 'b' }, l, null), null);
+  assert.equal(koddanSira({ ...l[1], durakKodu: 'b' }, l, 4), 5);
+  assert.equal(koddanSira({ ...l[0], durakKodu: 'a' }, l, null), 0);
+});
+
+test('aynı yönde yarım tur geri gidiş ve kısa hat dönüşü yeni seferdir', () => {
+  const t = kur().takip;
+  assert.ok(t.basaDondu(17, 5, 20));
+  assert.ok(t.basaDondu(2, 0, 3));
+  assert.ok(!t.basaDondu(10, 8, 20));
+  assert.ok(!t.basaDondu(1, 0, 3));
 });

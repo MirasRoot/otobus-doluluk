@@ -19,6 +19,7 @@ export class Yorumlar {
       aynisi: db.prepare(`SELECT 1 FROM yorum WHERE tur = ? AND hat = ? AND kapino IS ? AND sefer IS ? AND metin = ? AND biter > ?`),
       onayla: db.prepare('UPDATE yorum SET onay = onay + 1, biter = max(biter, ?) WHERE id = ?'),
       gizle: db.prepare("UPDATE yorum SET durum = 'beklemede' WHERE id = ? AND durum = 'yayinda'"),
+      dolulukDegis: db.prepare('UPDATE doluluk SET seviye = ?, durak = ?, zaman = ? WHERE id = ?'),
       dolulukEkle: db.prepare('INSERT INTO doluluk (sefer, seviye, durak, zaman) VALUES (?, ?, ?, ?)'),
       doluluk: db.prepare('SELECT seviye, durak, zaman FROM doluluk WHERE sefer = ? AND zaman > ? ORDER BY zaman DESC, id DESC LIMIT 20'),
     };
@@ -43,7 +44,7 @@ export class Yorumlar {
   }
 
   onayla(y, simdi) {
-    const uzat = y.tur === 'arac' ? gunSonu(simdi + GUN + 3 * SAAT) : y.tur === 'hat' ? simdi + this.omur.hat : y.biter;
+    const uzat = y.tur === 'arac' ? gunSonu(simdi + GUN) : y.tur === 'hat' ? simdi + this.omur.hat : y.biter;
     this.s.onayla.run(uzat, y.id);
   }
 
@@ -52,7 +53,11 @@ export class Yorumlar {
   }
 
   dolulukEkle(sefer, seviye, durak, simdi) {
-    this.s.dolulukEkle.run(sefer, seviye, durak, simdi);
+    return Number(this.s.dolulukEkle.run(sefer, seviye, durak, simdi).lastInsertRowid);
+  }
+
+  dolulukDegis(id, seviye, durak, simdi) {
+    this.s.dolulukDegis.run(seviye, durak, simdi, id);
   }
 
   doluluk(sefer, simdi) {
@@ -61,7 +66,8 @@ export class Yorumlar {
     const taze = l.filter((d) => simdi - d.zaman <= this.omur.doluluk);
     const temel = taze.length ? taze : [l[0]];
     return {
-      seviye: Math.round(temel.reduce((t, d) => t + d.seviye, 0) / temel.length),
+      // Ortanca: birkaç uç bildirim sonucu sürüklemesin.
+      seviye: temel.map((d) => d.seviye).sort()[Math.floor((temel.length - 1) / 2)],
       zaman: l[0].zaman, durak: l[0].durak, adet: temel.length, eski: !taze.length,
     };
   }

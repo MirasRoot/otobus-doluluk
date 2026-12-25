@@ -14,10 +14,13 @@ function parcayaUzaklik(p, a, b) {
   return Math.hypot(ax + t * dx, ay + t * dy);
 }
 
+/** Rotaya uzaklık (m). Duraklar arası uzunsa yol düz çizgiden doğal olarak sapar; aralığın dörtte biri düşülür. */
 export function rotaUzakligi(p, duraklar) {
   let en = Infinity;
-  for (let i = 0; i < duraklar.length; i++)
-    en = Math.min(en, parcayaUzaklik(p, duraklar[i], duraklar[Math.min(i + 1, duraklar.length - 1)]));
+  for (let i = 0; i < duraklar.length; i++) {
+    const a = duraklar[i], b = duraklar[Math.min(i + 1, duraklar.length - 1)];
+    en = Math.min(en, parcayaUzaklik(p, a, b) - uzaklik(a, b) / 4);
+  }
   return en;
 }
 
@@ -33,6 +36,18 @@ export function siraBul(p, duraklar, onceki = null) {
     if (onceki !== null && i >= onceki - 1 && i <= onceki + 12 && m < yakinM - 1) { yakin = i; yakinM = m; }
   });
   return yakin >= 0 && yakinM <= enM * 1.5 + 150 ? yakin : en;
+}
+
+/**
+ * Hat ucu en yakın durağın kodunu verir; gidiş ve dönüşü yan yana olan halka hatlarda bacağı bu ayırır.
+ * Kod hatta birden çok geçiyorsa ve önceki yer bilinmiyorsa yer belirsizdir (null).
+ */
+export function koddanSira(r, duraklar, onceki) {
+  const adaylar = duraklar.flatMap((d, i) => (r.durakKodu && d.kod === r.durakKodu ? [i] : []));
+  if (adaylar.length === 1) return adaylar[0];
+  if (!adaylar.length) return siraBul(r, duraklar, onceki);
+  if (onceki !== null) return adaylar.find((i) => i >= onceki - 1) ?? adaylar[0];
+  return adaylar[0] === 0 && adaylar.at(-1) === duraklar.length - 1 && adaylar.length === 2 ? 0 : null;
 }
 
 /** Araçların hangi hatta, yönde ve seferde olduğu. Yön yalnız hat ucundan gelir, filodan tahmin edilmez. */
@@ -58,7 +73,7 @@ export class Takip {
     for (const s of this.sorgu.acik.all())
       this.araclar.set(s.kapino, {
         kapino: s.kapino, hat: s.hat, yon: s.yon, sefer: s.id, sira: s.sira, zaman: s.goruldu,
-        esleme: 0, filo: 0, kayip: 0, uzak: false, anaGuzergah: true, lat: null, lon: null,
+        esleme: 0, filo: 0, kayip: 0, suphe: false, uzak: false, anaGuzergah: true, lat: null, lon: null,
       });
   }
 
@@ -66,8 +81,9 @@ export class Takip {
     return this.duraklar[hat]?.[yon]?.duraklar ?? [];
   }
 
+  /** Aynı yönde belirgin geri gidiş: araç yeni bir tura başlamıştır. Bir iki duraklık GPS oynaması sayılmaz. */
   basaDondu(eski, yeni, adet) {
-    return adet >= 5 && eski >= adet * 0.7 && yeni <= adet * 0.2;
+    return adet > 1 && eski - yeni >= Math.min(adet - 1, Math.max(4, adet * 0.3));
   }
 
   #seferAc(a, simdi) {
@@ -95,9 +111,11 @@ export class Takip {
       gelen.add(r.kapino);
       const a = this.araclar.get(r.kapino);
       const ayni = a && a.hat === hat && a.yon === r.yon && r.zaman - a.zaman <= this.t.seferKopma;
-      const sira = siraBul(r, duraklar, ayni ? a.sira : null);
+      const bulunan = koddanSira(r, duraklar, ayni ? a.sira : null);
+      const sira = bulunan ?? 0;
       const y = {
-        ...a, kapino: r.kapino, hat, yon: r.yon, sira, esleme: simdi, filo: 0, kayip: 0, uzak: false,
+        ...a, kapino: r.kapino, hat, yon: r.yon, sira, esleme: simdi, filo: 0, kayip: 0,
+        suphe: bulunan === null, uzak: rotaUzakligi(r, duraklar) > this.t.rotaUzakligi,
         anaGuzergah: r.anaGuzergah, lat: r.lat, lon: r.lon, zaman: Math.max(r.zaman, ayni ? a.zaman : 0),
       };
       this.araclar.set(r.kapino, y);
@@ -117,12 +135,16 @@ export class Takip {
       if (r.zaman - a.zaman > this.t.seferKopma) { this.#birak(a, simdi); continue; }
       const duraklar = this.durakListesi(a.hat, a.yon);
       const sira = siraBul(r, duraklar, a.sira);
-      const dondu = this.basaDondu(a.sira, sira, duraklar.length);
-      if (sira > a.sira) a.filo = simdi;
       a.uzak = rotaUzakligi(r, duraklar) > this.t.rotaUzakligi;
-      Object.assign(a, { lat: r.lat, lon: r.lon, zaman: r.zaman, sira });
-      if (dondu) this.#seferAc(a, simdi);
-      else this.sorgu.gor.run(a.zaman, sira, a.sefer);
+      Object.assign(a, { lat: r.lat, lon: r.lon, zaman: r.zaman });
+      // Son durağa vardı ya da geri gidiyor: dönüşe geçmiş olabilir. Filo yönü bilmez;
+      // hat ucu doğrulayana kadar gizlenir ve son bilinen yeri korunur (yeni sefer oradan anlaşılır).
+      if (sira >= duraklar.length - 1 || sira <= a.sira - 2) a.suphe = true;
+      if (!a.suphe) {
+        if (sira > a.sira) a.filo = simdi;
+        a.sira = Math.max(a.sira, sira);
+      }
+      this.sorgu.gor.run(a.zaman, a.sira, a.sefer);
     }
   }
 
@@ -132,7 +154,7 @@ export class Takip {
 
   /** Bu kapı no gerçekten bu hatta ve seferde mi? Emin değilsek araç gösterilmez, yorum da alınmaz. */
   guvenilir(a, simdi) {
-    if (!a.esleme || a.kayip || a.uzak || simdi - a.zaman > this.t.konum) return false;
+    if (!a.esleme || a.kayip || a.suphe || a.uzak || simdi - a.zaman > this.t.konum) return false;
     const yas = simdi - a.esleme;
     if (yas <= this.t.esleme) return true;
     const son = this.durakListesi(a.hat, a.yon).length - 1;

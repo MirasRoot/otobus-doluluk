@@ -11,7 +11,7 @@ test('bir saatlik benzetim: çok hat izlenirken hiçbir kayan saatte 90 aşılma
   // Statikte iki hat var ama toplayıcı hat adından bağımsız çalışır.
   for (let s = 0; s < 3 * 3600; s += 5) {
     o.saat.simdi = T0 + s * 1000;
-    if (s % 20 === 0) for (let h = 0; h < 40; h++) await o.toplayici.izle(`H${h}`);
+    if (s % 20 === 0) for (let h = 0; h < 40; h++) await o.toplayici.izle(`H${h}`, `k${h}`);
     await o.toplayici.adim();
   }
   let en = 0;
@@ -26,11 +26,11 @@ test('kimse bakmıyorsa istek atılmaz; tek hatta filo çekilmez', async () => {
   assert.equal(o.veri.cagri.length, 0);
   for (let i = 0; i < 60; i++) { o.saat.simdi += 60_000; await o.toplayici.izle('T1'); await o.toplayici.adim(); }
   assert.ok(!o.veri.cagri.includes('filo'));
-  assert.ok(o.veri.cagri.length >= 50 && o.veri.cagri.length <= 62, String(o.veri.cagri.length));
+  assert.ok(o.veri.cagri.length >= 45 && o.veri.cagri.length <= 62, String(o.veri.cagri.length));
 });
 
 test('aynı hattın eşzamanlı istekleri birleşir; sınır dolunca "sinir" döner', async () => {
-  const o = kur({ butce: { saatlik: 2, duzenli: 1 } });
+  const o = kur({ butce: { saatlik: 2, duzenli: 1, talep: 2 } });
   o.veri.hat.T1 = [kayitSatiri('A1', 'G', 3, T0)];
   await Promise.all(Array.from({ length: 20 }, () => o.toplayici.izle('T1')));
   assert.equal(o.veri.cagri.length, 1);
@@ -46,4 +46,47 @@ test('hata sonrası beklenir ve hak geri verilmez', async () => {
   assert.equal(await o.toplayici.izle('T1'), 'servis');
   assert.equal(o.veri.cagri.length, 1);
   assert.equal(o.butce.kullanilan(o.saat.simdi), 1);
+});
+
+test('ilk açılış seli düzenli yenilemeyi aç bırakmaz', async () => {
+  const o = kur();
+  for (let i = 0; i < 80; i++) await o.toplayici.izle(`H${i}`, `k${i}`);
+  assert.equal(o.veri.cagri.length, 45);
+  o.saat.simdi += 60_000;
+  await o.toplayici.adim();
+  assert.equal(o.veri.cagri.at(-1), 'filo');
+});
+
+test('bir hattın arızası öbür hatları ve filoyu durdurmaz; üç ardışık hata durdurur', async () => {
+  const o = kur();
+  const esk = o.toplayici.kaynak.hat;
+  o.toplayici.kaynak.hat = async (h) => { if (h.startsWith('BOZUK')) { o.veri.cagri.push(h); throw new Error('x'); } return esk(h); };
+  assert.equal(await o.toplayici.izle('BOZUK1', 'a'), 'servis');
+  assert.equal(await o.toplayici.izle('T1', 'b'), 'tamam');
+  for (const h of ['BOZUK2', 'BOZUK3', 'BOZUK4']) await o.toplayici.izle(h, h);
+  assert.equal(await o.toplayici.izle('T2', 'c'), 'servis');
+  o.saat.simdi += 31_000;
+  assert.equal(await o.toplayici.izle('T2', 'c'), 'tamam');
+});
+
+test('bir bağlantı en çok 4 hattı canlı tutar; kişisel hak yalnız gerçek istekte harcanır', async () => {
+  const o = kur();
+  for (let i = 0; i < 10; i++) await o.toplayici.izle(`H${i}`, 'ayni');
+  assert.equal(o.toplayici.izlenen.size, 4);
+  let hak = 0;
+  o.veri.hata = true;
+  for (let i = 0; i < 10; i++) await o.toplayici.izle('Z', 'z', () => { hak++; return true; });
+  assert.equal(hak, 1);
+  assert.equal(await o.toplayici.izle('Y', 'y', () => false), 'sinir');
+  assert.ok(!o.toplayici.izlenen.has('Y'));
+});
+
+test('8 dakika önce bakılmış hat yeniden açılınca hemen tazelenir', async () => {
+  const o = kur();
+  o.veri.hat.T1 = [kayitSatiri('A1', 'G', 3, T0)];
+  await o.toplayici.izle('T1', 'a');
+  o.saat.simdi += 8 * 60_000;
+  o.veri.hat.T1 = [kayitSatiri('A1', 'G', 6, o.saat.simdi)];
+  await o.toplayici.izle('T1', 'a');
+  assert.equal(o.takip.hatAraclari('T1', o.saat.simdi).araclar.length, 1);
 });

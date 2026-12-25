@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { randomBytes, createHash } from 'node:crypto';
-import { DK } from './ayar.js';
+import { DK, SAAT } from './ayar.js';
 import { TURLER } from './yorumlar.js';
 import { denetle, duzelt, sade } from './moderasyon.js';
 import { HizSiniri } from './hiz.js';
@@ -65,22 +65,28 @@ export function sunucuKur({ ayar, statik, kayit, takip, toplayici, yorumlar, saa
     .map((h) => ({ kod: h.kod, ad: h.ad }))
     .sort((a, b) => a.kod.localeCompare(b.kod, 'tr', { numeric: true }));
   const hatAdi = new Map(hatlar.map((h) => [h.kod, h.ad]));
-  const durakAdlari = new Map();
   const izinliHost = new Set([`localhost:${ayar.port}`, `127.0.0.1:${ayar.port}`]);
 
   // Mobil operatörlerde çok kişi tek IP'yi paylaşır: IP sınırı gevşek, kişi (çerez) sınırı sıkı.
   const hiz = {
-    hatAc: new HizSiniri(15, 10 * DK),
+    // Saatlik İETT bütçesi 90: tek bağlantı bunun küçük bir payını harcayabilir.
+    hatAc: new HizSiniri(6, 10 * DK),
+    hatAcSaat: new HizSiniri(15, SAAT),
     okuma: new HizSiniri(600, 5 * DK),
     yazIp: new HizSiniri(30, 10 * DK),
+    yorumIp: new HizSiniri(12, 10 * DK),
+    yeniKisi: new HizSiniri(6, 10 * DK),
     yazKisi: new HizSiniri(5, 10 * DK),
     oyKisi: new HizSiniri(20, 10 * DK),
     dolulukKisi: new HizSiniri(1, 2 * DK),
+    dolulukIp: new HizSiniri(3, 10 * DK),
   };
   const sonYorum = new Map();
+  const sonDoluluk = new Map(); // kişi+sefer -> kayıt: fikir değiştiren kişi iki kez sayılmasın
 
   const k = {
     trafik: kayit.prepare('INSERT INTO trafik (zaman, ip, port, islem, sonuc, yorum) VALUES (?, ?, ?, ?, ?, ?)'),
+    onayli: kayit.prepare("SELECT 1 FROM oy WHERE yorum = ? AND tur IN ('onay', 'yazan') AND ip = ?"),
     oy: kayit.prepare('INSERT OR IGNORE INTO oy (yorum, tur, kim, ip, neden, zaman) VALUES (?, ?, ?, ?, ?, ?)'),
     bildirim: kayit.prepare("SELECT count(DISTINCT kim) AS kisi, count(DISTINCT ip) AS ip FROM oy WHERE yorum = ? AND tur = 'bildir'"),
   };
@@ -91,13 +97,10 @@ export function sunucuKur({ ayar, statik, kayit, takip, toplayici, yorumlar, saa
   }
 
   /** Kişi adı denetiminde "Ali Sami Yen" gibi durak ve hat adları kişi sayılmasın. */
-  function hatAdlari(hat) {
-    if (!durakAdlari.has(hat)) {
-      const y = Object.values(statik.duraklar[hat] ?? {});
-      durakAdlari.set(hat, sade([hatAdi.get(hat), ...y.flatMap((x) => x.duraklar.map((d) => d.ad))].join(' | ')));
-    }
-    return durakAdlari.get(hat);
-  }
+  const yerAdlari = sade([...new Set([
+    ...hatAdi.values(), 'Sultan Ahmet',
+    ...Object.values(statik.duraklar).flatMap((h) => Object.values(h).flatMap((y) => y.duraklar.map((d) => d.ad))),
+  ])].join(' | '));
 
   const durakAdi = (a) => takip.durakListesi(a.hat, a.yon)[a.sira]?.ad ?? null;
 
@@ -111,8 +114,8 @@ export function sunucuKur({ ayar, statik, kayit, takip, toplayici, yorumlar, saa
 
   async function hatGetir(kod, ip) {
     const hat = hatBul(kod);
-    const cekebilir = toplayici.hatYeni(hat) || hiz.hatAc.al(ipOnek(ip), saat());
-    const durum = await toplayici.izle(hat, cekebilir);
+    const onek = ipOnek(ip);
+    const durum = await toplayici.izle(hat, onek, () => hiz.hatAcSaat.al(onek, saat()) && hiz.hatAc.al(onek, saat()));
     const simdi = saat();
     const { araclar, belirsiz } = takip.hatAraclari(hat, simdi);
     return {
@@ -158,19 +161,19 @@ export function sunucuKur({ ayar, statik, kayit, takip, toplayici, yorumlar, saa
     if (boy < 3 || !/\p{L}{2}/u.test(metin)) throw new Hata(422, 'Yorum çok kısa.');
     if (boy > ayar.yorumUzunlugu) throw new Hata(422, `Yorum en çok ${ayar.yorumUzunlugu} karakter olabilir.`);
     const arac = g.tur === 'hat' ? null : seciliArac(g, hat, simdi);
-    const once = sonYorum.get(kisi.kim);
+    const once = (sonYorum.get(kisi.onek) ?? []).filter((y) => simdi - y.zaman < 10 * DK).slice(-3);
     const { karar, neden } = denetle(metin, {
-      durakAdlari: hatAdlari(hat),
-      onceki: once && simdi - once.zaman < 10 * DK ? once.metin : '',
+      durakAdlari: yerAdlari, hatKodlari: hatAdi, onceki: once.map((y) => y.metin),
     });
     if (sonYorum.size > 5000) sonYorum.clear();
-    sonYorum.set(kisi.kim, { metin, zaman: simdi });
+    sonYorum.set(kisi.onek, [...once, { metin, zaman: simdi }]);
     // Sefer yorumu incelenene kadar sefer biter; bekletmek yerine hemen düzeltme istenir.
     if (karar === 'ret' || (karar === 'supheli' && g.tur === 'sefer')) throw new Hata(422, neden);
-    if (!hiz.yazKisi.al(kisi.kim, simdi)) throw new Hata(429, 'Çok sık yazdın. Birkaç dakika sonra dene.');
+    if (!hiz.yazKisi.al(kisi.kim, simdi) || !hiz.yorumIp.al(kisi.onek, simdi)) throw new Hata(429, 'Çok sık yazdın. Birkaç dakika sonra dene.');
     const durum = karar === 'supheli' ? 'beklemede' : 'yayinda';
     const id = yorumlar.ekle({ tur: g.tur, hat, arac, durak: arac && durakAdi(arac), metin, durum }, simdi);
     if (!id) throw new Hata(409, 'Aynı yorum zaten var.');
+    k.oy.run(id, 'yazan', kisi.kim, kisi.onek, null, simdi);
     return { id, durum };
   }
 
@@ -178,8 +181,13 @@ export function sunucuKur({ ayar, statik, kayit, takip, toplayici, yorumlar, saa
     const hat = hatBul(g.hat);
     if (!Number.isInteger(g.seviye) || g.seviye < 1 || g.seviye > 4) throw new Hata(400, 'Geçersiz istek.');
     const a = seciliArac(g, hat, simdi);
-    if (!hiz.dolulukKisi.al(`${kisi.kim}:${a.sefer}`, simdi)) throw new Hata(429, 'Az önce bildirdin. İki dakika sonra güncelleyebilirsin.');
-    yorumlar.dolulukEkle(a.sefer, g.seviye, durakAdi(a), simdi);
+    const anahtar = `${kisi.kim}:${a.sefer}`;
+    const eski = sonDoluluk.get(anahtar);
+    if (!hiz.dolulukKisi.al(anahtar, simdi) || (!eski && !hiz.dolulukIp.al(`${kisi.onek}:${a.sefer}`, simdi)))
+      throw new Hata(429, 'Az önce bildirildi. İki dakika sonra güncelleyebilirsin.');
+    if (sonDoluluk.size > 5000) sonDoluluk.clear();
+    if (eski) yorumlar.dolulukDegis(eski, g.seviye, durakAdi(a), simdi);
+    else sonDoluluk.set(anahtar, yorumlar.dolulukEkle(a.sefer, g.seviye, durakAdi(a), simdi));
     return { doluluk: yorumlar.doluluk(a.sefer, simdi) };
   }
 
@@ -188,23 +196,27 @@ export function sunucuKur({ ayar, statik, kayit, takip, toplayici, yorumlar, saa
     if (!y) throw new Hata(404, 'Yorum artık yayında değil.');
     if (tur === 'bildir' && !NEDENLER.has(g.neden)) throw new Hata(400, 'Geçersiz istek.');
     if (!hiz.oyKisi.al(kisi.kim, simdi)) throw new Hata(429, 'Çok sık denedin. Birkaç dakika sonra dene.');
-    const yeni = k.oy.run(id, tur, kisi.kim, ipOnek(kisi.ip), tur === 'bildir' ? g.neden : null, simdi).changes > 0;
+    // Çerezi silmek yeni oy hakkı vermesin, yazan da kendini onaylamasın: bağlantı da tekil sayılır.
+    const verilmis = tur === 'onay' && k.onayli.get(id, kisi.onek);
+    const yeni = !verilmis && k.oy.run(id, tur, kisi.kim, kisi.onek, tur === 'bildir' ? g.neden : null, simdi).changes > 0;
     if (tur === 'onay') {
       if (yeni) yorumlar.onayla(y, simdi);
       return { onay: y.onay + (yeni ? 1 : 0) };
     }
     const n = k.bildirim.get(id);
-    if (n.kisi >= ayar.bildirimEsigi && n.ip >= 2) yorumlar.gizle(id);
+    if (n.kisi >= ayar.bildirimEsigi && n.ip >= ayar.bildirimEsigi) yorumlar.gizle(id);
     return { alindi: true };
   }
 
   function kisiBul(istek, yanit, ip) {
     let c = /(?:^|;\s*)kim=([\da-f]{32})(?:;|$)/.exec(istek.headers.cookie ?? '')?.[1];
+    const onek = ipOnek(ip);
     if (!c) {
+      if (!hiz.yeniKisi.al(onek, saat())) throw new Hata(429, 'Bu bağlantıdan çok istek geldi. Birkaç dakika sonra dene.');
       c = randomBytes(16).toString('hex');
       yanit.setHeader('Set-Cookie', `kim=${c}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`);
     }
-    return { kim: createHash('sha256').update(c).digest('hex'), ip };
+    return { kim: createHash('sha256').update(c).digest('hex'), onek };
   }
 
   async function yaz(istek, yanit, yol, ip, port) {
@@ -230,8 +242,11 @@ export function sunucuKur({ ayar, statik, kayit, takip, toplayici, yorumlar, saa
       throw hata;
     } finally {
       // Bilinmeyen yol olduğu gibi yazılmaz: kayda kullanıcı metni girmesin.
-      const islem = /^\/api\/(yorum(\/\d{1,12}\/(onay|bildir))?|doluluk)$/.test(yol) ? yol : 'diger';
-      k.trafik.run(simdi, ip, port, `POST ${islem}`, sonuc, yorum);
+      // Reddedilen sel (403, 429) da yazılmaz: kayıt dosyası şişirilemesin.
+      if (sonuc !== 403 && sonuc !== 429) {
+        const islem = /^\/api\/(yorum(\/\d{1,12}\/(onay|bildir))?|doluluk)$/.test(yol) ? yol : 'diger';
+        k.trafik.run(simdi, ip, port, `POST ${islem}`, sonuc, yorum);
+      }
     }
   }
 
@@ -245,6 +260,7 @@ export function sunucuKur({ ayar, statik, kayit, takip, toplayici, yorumlar, saa
       if (!Object.hasOwn(dosyalar, yol)) throw new Hata(404, 'Bulunamadı.');
       return dosyalar[yol];
     }
+    if (['cross-site', 'same-site'].includes(istek.headers['sec-fetch-site'])) throw new Hata(403, 'İzin yok.');
     if (!hiz.okuma.al(ipOnek(ip), saat())) throw new Hata(429, 'Çok sık yenilendi. Biraz bekle.');
     if (yol === '/api/hatlar') return { hatlar };
     let p;
