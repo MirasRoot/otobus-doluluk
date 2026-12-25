@@ -4,6 +4,8 @@ Durakta bekleyen kişi hattını seçer, yaklaşan otobüsleri kapı numarasıyl
 
 **Açmak için `Baslat.cmd` dosyasına çift tıkla.** Sunucuyu başlatır, tarayıcıda açar; pencere açık kaldıkça çalışır. Zaten açıksa yalnız tarayıcıyı açar.
 
+**Deneme yorumlarıyla görmek için `Deneme.cmd`.** Veriyi `.calisma/deneme-veri` altında tutar, asıl `veri/` klasörüne dokunmaz. İkisi aynı kapıyı kullanır; birini açmadan öbürünü kapat.
+
 ```
 npm start            # yalnız sunucu: http://127.0.0.1:4173 (ilk açılışta durak listesi iner)
 npm test

@@ -178,10 +178,10 @@ function aracKarti(a, hedef, simdi) {
   const li = el('li', { className: 'arac' }, el('button', {
     type: 'button', className: 'aracBas', ariaExpanded: String(acik === a.kapino), onclick: () => aracAc(a.kapino),
   }, el('span', { className: 'kapi', textContent: a.kapino }),
-  el('span', {}, el('span', { className: 'kalan', textContent: `${nerede}. ` }), dolulukYazisi(a.doluluk, simdi)),
+  el('span', { className: 'bilgi' }, el('span', { className: 'kalan', textContent: nerede }), dolulukYazisi(a.doluluk, simdi),
   el('span', { className: 'soluk' }, `${kalkmadi}, `,
-    el('span', { className: eski ? 'eskiKonum' : '', textContent: `${eski ? 'eski konum, ' : 'konum '}${once(a.konumZamani, simdi)}` }),
-    a.yorumSayisi ? `, ${a.yorumSayisi} yorum` : '')));
+    el('span', { className: eski ? 'eskiKonum' : '', textContent: `${eski ? 'eski konum, ' : 'konum '}${once(a.konumZamani, simdi)}` })),
+  a.yorumSayisi ? el('span', { className: 'yorumVar', textContent: `${a.yorumSayisi} yorum` }) : null)));
   if (acik === a.kapino && aracVeri?.kapino === a.kapino) li.append(aracIci(aracVeri));
   return li;
 }
@@ -325,6 +325,15 @@ $('geri').addEventListener('click', () => { location.hash = ''; });
 $('yon').addEventListener('change', () => { durakDoldur(); secimKaydet(); ciz(); });
 $('durak').addEventListener('change', () => { secimKaydet(); ciz(); });
 window.addEventListener('hashchange', yolla);
+// Telefonda klavye açılınca yazı kutusuyla birlikte gönder düğmesi de görünsün.
+window.visualViewport?.addEventListener('resize', () => {
+  const a = document.activeElement;
+  if (a?.tagName !== 'TEXTAREA') return;
+  const g = window.visualViewport;
+  const tasan = a.form.getBoundingClientRect().bottom + 12 - (g.offsetTop + g.height);
+  const bosluk = a.getBoundingClientRect().top - 12 - g.offsetTop; // kutunun üstü ekrandan çıkmasın
+  if (tasan > 0 && bosluk > 0) window.scrollBy(0, Math.min(tasan, bosluk));
+});
 // Telefon cebe konup açılınca eski liste durmasın.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && hat) { odagiKoru(ciz); hatYenile(); } });
 
